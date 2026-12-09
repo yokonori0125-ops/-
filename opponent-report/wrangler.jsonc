@@ -1,0 +1,30 @@
+{
+  // 対戦相手 基礎情報レポート（Cloudflare Workers + D1 + R2）
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "opponent-report",
+  "main": "src/worker/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/img/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "opponent-report",
+      // `npx wrangler d1 create opponent-report` で表示される ID に置き換える（CI ではシークレットで置換）
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    { "binding": "IMAGES", "bucket_name": "opponent-report-images" }
+  ],
+  "vars": {
+    // Cloudflare Access を使う場合に設定（例: yourteam.cloudflareaccess.com と Application Audience タグ）
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": ""
+  },
+  "observability": { "enabled": true }
+}

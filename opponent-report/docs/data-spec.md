@@ -1,0 +1,174 @@
+# データ基盤の項目一覧
+
+手書きの出力仕様（①〜③）を出力するために、データ基盤（Cloudflare D1・R2）に持つデータを書き出したものです。
+テーブル定義の正本は [`migrations/0001_init.sql`](../migrations/0001_init.sql)、集計の実装は [`src/shared/report.js`](../src/shared/report.js) です。
+
+## 1. 出力項目と必要なデータの対応
+
+| 出力項目 | 必要なデータ | 保存先（テーブル.列） | 入力 or 算出 |
+| --- | --- | --- | --- |
+| ① 1.1 直近5試合（ACLE のみ） | 試合日、大会、節・ラウンド、H/A、対戦相手、得点・失点、PK 戦・延長の有無、基本フォーメーション | `matches.*`、`competitions.category = 'acle'`、`match_shapes(phase='base')` | 入力（試合ごと） |
+| ① 1.2 直近5試合（ACLE＋リーグ戦・国内カップ戦） | 同上（全大会） | 同上（`category` で絞らない） | 入力 |
+| ①（両方）勝敗・合計 | 勝・分・敗、得点・失点の合計 | — | 算出 |
+| ② 2-1 顔写真 | 監督の顔写真 | R2 `people/…`、`people.photo_key` | 入力（画像） |
+| ② 2-2 氏名・生年月日・年齢・国籍 | 氏名（日本語・英字）、生年月日、国籍 | `people.name_ja / name_en / birth_date / nationality` | 入力。年齢は基準日から算出 |
+| ② 2-3 基本フォーメーション | 在任中の各試合の基本フォーメーション | `match_shapes(phase='base')`、`matches.manager_id` | 算出（在任中で最多） |
+| ② 2-4 現役時代のポジション・性格 | 現役時代のポジション、主な所属、性格・人物像 | `people.playing_position / playing_career / personality` | 入力（文章）。出力画面で編集可 |
+| ② 2-5 現チームでの通算成績 | 就任日、シーズンごとの最終リーグ順位・試合・勝・分・敗・得失点・勝点・備考 | `memberships(role='manager').start_date`、`manager_season_records.*` | 入力。通算・勝率は算出 |
+| ② 2-6 指導者キャリア | 期間、チーム、肩書（役割） | `coaching_careers.*` | 入力 |
+| ③ 3-1 サマリー：最多フォーメーションとシステム | 試合ごとの基本・保持時・非保持時の形 | `match_shapes(phase=base / in_possession / out_of_possession)` | 算出（直近 N 試合で最多） |
+| ③ 3-1 サマリー：最多の交代の組み合わせ | 試合ごとの交代（分、OUT 選手、IN 選手） | `substitutions.*` | 算出（OUT→IN の組の回数・平均時間、ポジション別） |
+| ③ 3-1 サマリー：概要文 | 分析担当のまとめ | `team_notes(key='system_summary')` | 入力（文章）。出力画面で編集可 |
+| ③ 3-2 保持時のフォーメーション | 保持時の形と、各枠に入った選手 | `match_shapes(phase='in_possession')`、`match_positions(phase='in_possession')` | 算出（最多の形、枠ごとの最多起用選手） |
+| ③ 3-3 非保持時のフォーメーション | 非保持時の形と、各枠に入った選手 | `match_shapes(phase='out_of_possession')`、`match_positions(phase='out_of_possession')` | 算出 |
+| ③ 3-2・3-3 メモ | 分析担当の所見 | `team_notes(key='in_possession' / 'out_of_possession')` | 入力（文章） |
+| 図の選手名・背番号・写真 | 選手の氏名、背番号、ポジション、顔写真 | `people.*`、`memberships(role='player')`、R2 | 入力 |
+| 表紙・配色 | チーム名、英字名、リーグ名、チームカラー、ロゴ | `teams.*`、R2 `teams/…` | 入力 |
+| 付録（任意） | コーチ・スタッフ（肩書）、全選手 | `memberships(role='coach' / 'staff' / 'player')`、`people.*`、R2 | 入力 |
+
+## 2. テーブルと項目
+
+必須は ◎。日付はすべて `YYYY-MM-DD`（現地日付）。
+
+### teams（分析対象チーム）
+
+| 列 | 必須 | 内容 | 例 |
+| --- | --- | --- | --- |
+| id | ◎ | 英小文字・数字・`-` `_` の ID | `sample-united` |
+| name_ja | ◎ | チーム名 | サンプル・ユナイテッド |
+| name_en |  | 英字名 | Sample United FC |
+| short_name |  | 略称（ファイル名にも使う） | サンプルU |
+| country / league_name |  | 国、所属リーグ | — |
+| primary_color |  | チームカラー（資料のアクセント色。白地で読みにくい色は自動で濃くする） | `#B3122E` |
+| logo_key |  | ロゴの R2 キー（アップロード時に自動設定） | `teams/sample-united-….png` |
+
+### competitions（大会）
+
+| 列 | 必須 | 内容 |
+| --- | --- | --- |
+| id | ◎ | `acle-2026-27` など |
+| name_ja | ◎ | 正式名 |
+| short_name |  | 表に出す略称（ACLE、リーグ、カップ） |
+| category | ◎ | `acle` / `league` / `domestic_cup` / `other`。①の 1.1 と 1.2 の切り分けに使う |
+
+### people（監督・コーチ・選手）
+
+| 列 | 必須 | 内容 |
+| --- | --- | --- |
+| id | ◎ | 人物 ID（画像ファイル名にも使う） |
+| name_ja | ◎ | 氏名（日本語表記） |
+| name_en |  | 英字表記 |
+| birth_date |  | 生年月日（年齢は基準日で算出） |
+| nationality |  | 国籍（表示用の国名） |
+| photo_key |  | 顔写真の R2 キー（アップロード時に自動設定） |
+| playing_position |  | 現役時代のポジション（監督・コーチ） |
+| playing_career |  | 現役時代の主な所属（自由記述） |
+| personality |  | 性格・人物像（自由記述） |
+| coaching_career（取り込み時のみ） |  | 指導者キャリアの配列 `[{ period, team_name, role_title }]` → `coaching_careers` |
+
+### memberships（チームへの所属）
+
+| 列 | 必須 | 内容 |
+| --- | --- | --- |
+| team_id, person_id, role | ◎ | role は `player` / `manager` / `coach` / `staff` |
+| title |  | 肩書（監督、ヘッドコーチ、GK コーチ など） |
+| squad_number |  | 背番号 |
+| position |  | `GK` / `DF` / `MF` / `FW` |
+| detail_position |  | 詳細ポジション（CB、右SB、ボランチ など）。交代の「ポジション別」集計に使う |
+| start_date |  | 加入日・就任日（監督の「就任時期」） |
+| end_date |  | 退団日・退任日。空なら在籍中（基準日時点で在籍中の人だけを出力） |
+
+### matches（試合。分析対象チーム視点で 1 行）
+
+| 列 | 必須 | 内容 |
+| --- | --- | --- |
+| id | ◎ | 試合 ID |
+| team_id, competition_id | ◎ | — |
+| match_date | ◎ | 試合日 |
+| opponent_name | ◎ | 対戦相手 |
+| season, round_label |  | シーズン、節・ラウンド（第15節、リーグステージ MD6 など） |
+| venue |  | `H` / `A` / `N`（中立地） |
+| goals_for, goals_against |  | 得点・失点（90 分＋延長）。空なら未実施として集計しない |
+| decided_in |  | `regular` / `extra_time` / `penalties` |
+| pk_for, pk_against |  | PK 戦のスコア |
+| manager_id |  | その試合で指揮した監督（暫定監督・途中交代の区別に使う） |
+| shapes（取り込み時） |  | 局面ごとの形と配置（下記） |
+| substitutions（取り込み時） |  | 交代の配列 `[{ minute, out, in }]` |
+
+### match_shapes / match_positions（形と配置）
+
+局面（phase）は 3 つ：`base`（基本＝スタメン発表時の並び）、`in_possession`（保持時）、`out_of_possession`（非保持時）。
+
+- `formation`：`4-2-3-1` のように GK を除く人数を後ろから。合計 10。
+- `positions`：枠コード → 人物 ID。枠コードはフォーメーションから自動で決まります（例 `4-2-3-1` は `GK, LB, LCB, RCB, RB, LDM, RDM, LAM, AM, RAM, CF`、`3-2-5` は `GK, LCB, CB, RCB, LCM, RCM, LW, LIH, CF, RIH, RW`）。存在しない枠は取り込み時にエラーになります。
+- 配置を入れなくても形だけで集計できます（図に選手名が出ないだけ）。
+
+### substitutions（交代）
+
+| 列 | 内容 |
+| --- | --- |
+| seq | 試合内の順番 |
+| minute | 交代した分（任意。平均時間に使う） |
+| player_out_id / player_in_id | OUT・IN の人物 ID |
+
+### manager_season_records（監督のシーズン成績）
+
+| 列 | 内容 |
+| --- | --- |
+| person_id, team_id, season, competition_name | キー |
+| final_rank, league_size | 最終順位、参加チーム数 |
+| played, won, drawn, lost, goals_for, goals_against, points | 試合・勝・分・敗・得点・失点・勝点 |
+| note | 途中就任、第 N 節終了時点（シーズン途中）などの注記 |
+
+### coaching_careers（指導者キャリア）
+
+`period`（例 2021–2024.6）、`team_name`、`role_title`（肩書・役割）を古い順に。現チームの行は資料で強調表示します。
+
+### team_notes（分析担当の文章）
+
+`system_summary`（3-1）、`in_possession`（3-2）、`out_of_possession`（3-3）。資料作成画面で編集してから出力でき、編集内容はデータ基盤には書き戻しません。
+
+## 3. 画像（R2）
+
+| 対象 | キー | 推奨 |
+| --- | --- | --- |
+| 監督・コーチ・選手の顔写真 | `people/<person_id>-<版>.<拡張子>` | 縦 4:5、400×500px 以上、JPEG / PNG / WebP、5MB まで |
+| チームのロゴ | `teams/<team_id>-<版>.<拡張子>` | 透過 PNG、正方形 |
+
+- 管理画面からアップロードすると、キーを発行して `photo_key` / `logo_key` を更新し、古い画像を削除します。
+- 一括で入れる場合は `scripts/seed.mjs --images <フォルダ>`（ファイル名 `<person_id>.jpg`、ロゴは `team-<team_id>.png`）。
+- 資料では、顔写真は枠に合わせて上寄せで切り抜き、ピッチ上の選手は円形に切り抜きます。
+- 写真・ロゴの利用権（肖像権・著作権）は、利用範囲を確認したうえで登録してください。
+
+## 4. 算出の定義
+
+| 項目 | 定義 |
+| --- | --- |
+| 直近5試合 | 基準日以前で得点・失点が入っている試合を、試合日の新しい順に 5 試合。1.1 は `category = 'acle'` だけ |
+| 勝敗 | 90 分＋延長のスコアで判定。PK 戦は「分」として数え、表示は「PK勝」「PK負」 |
+| 年齢 | 基準日時点の満年齢 |
+| 監督の基本フォーメーション | 在任中（`manager_id` が一致、なければ就任日以降）の試合で最も多い基本フォーメーション |
+| 通算成績 | `manager_season_records` の合計。勝率＝勝÷試合 |
+| 集計対象（③） | 基準日以前の直近 N 試合（全公式戦、N は画面で指定。既定 10） |
+| 最多フォーメーション | 局面ごとに、集計対象の試合で最も多い形。同数なら表記順 |
+| 図の選手 | 最多の形を使った試合だけで、枠ごとに最も多く入った選手 |
+| システム（組み合わせ） | 「基本 → 保持 → 非保持」の 3 つがそろった試合での、組み合わせの出現回数 |
+| 交代の組み合わせ | OUT→IN の組の回数（多い順、同数なら平均時間が早い順）と平均時間。あわせて 1 試合平均の交代人数、最初の交代の平均時間、ポジション別（OUT は基本配置の枠、IN は登録ポジション） |
+
+## 5. 入力の運用（想定）
+
+| データ | 情報源 | タイミング |
+| --- | --- | --- |
+| 試合結果・交代 | 大会・リーグの公式記録 | 試合後 |
+| 形・配置（基本・保持・非保持） | 分析担当が試合映像から判定 | 試合後（対戦が決まったら直近 N 試合ぶん） |
+| 監督・コーチ・選手 | クラブ公式発表、公式記録 | シーズン前、登録・就任の変更時 |
+| 監督のシーズン成績・キャリア | 公式記録、クラブ発表 | 就任時、シーズン終了時 |
+| 性格・所見の文章 | 分析担当・スカウト | 随時（出力時に画面で調整） |
+| 顔写真・ロゴ | 権利を確認した素材 | 加入・就任時 |
+
+## 6. 決めておきたい点
+
+1. 保持時・非保持時の形を判定する基準（どの時間帯・どの局面の並びを記録するか）と、判定する担当者。
+2. 直近 5 試合に含める大会の範囲（親善試合・スーパーカップなどの扱い）。現状は `category` が `other` の大会も 1.2 に含みます。
+3. 監督が途中交代したチームで、旧監督の試合を③の集計に含めるか（現状は含める）。
+4. 顔写真の入手元と利用許諾の範囲。

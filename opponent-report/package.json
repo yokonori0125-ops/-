@@ -1,0 +1,30 @@
+{
+  "name": "opponent-report",
+  "description": "対戦相手の基礎情報を PPTX / PDF で出力する Web アプリ（Cloudflare Workers + D1 + R2）",
+  "scripts": {
+    "fonts": "node scripts/fetch-fonts.mjs",
+    "build": "npm run fonts && esbuild src/client/app.js src/client/admin.js --bundle --splitting --format=esm --minify --sourcemap --target=es2022 --outdir=public/js --log-level=warning",
+    "demo:data": "node scripts/gen-demo.mjs",
+    "demo:images": "python3 scripts/gen-demo-images.py",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "seed:local": "node scripts/seed.mjs --local data/demo.json --images data/demo-images",
+    "dev": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy",
+    "test": "node --test tests/unit.test.mjs",
+    "test:e2e": "LANG=C.UTF-8 LC_ALL=C.UTF-8 node tests/e2e.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "wrangler": "^4.172.1"
+  },
+  "dependencies": {
+    "@pdf-lib/fontkit": "^1.1.1",
+    "harfbuzzjs": "^1.6.4",
+    "jose": "^6.3.1",
+    "pdf-lib": "^1.17.1",
+    "pptxgenjs": "^4.0.1"
+  },
+  "private": true,
+  "type": "module"
+}

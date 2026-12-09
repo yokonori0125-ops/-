@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>データ管理｜対戦相手 基礎情報レポート</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="bar">
+    <h1>データ管理</h1>
+    <nav><a href="/">レポート作成へ</a></nav>
+  </header>
+  <main class="admin">
+    <section class="panel">
+      <h2>管理トークン</h2>
+      <div class="row">
+        <label>ADMIN_TOKEN（このタブを閉じるまで保持）
+          <input type="password" id="token" autocomplete="off">
+        </label>
+        <button type="button" id="btn-check">確認</button>
+      </div>
+      <p id="token-status" class="status"></p>
+    </section>
+
+    <section class="panel">
+      <h2>データの投入（JSON）</h2>
+      <p class="status">形式は README の「データ投入用 JSON」を参照。チーム・人物・試合などを 1 つの JSON でまとめて登録・更新します（含めた項目だけを更新）。</p>
+      <div class="row">
+        <label>JSON ファイル
+          <input type="file" id="import-file" accept="application/json,.json">
+        </label>
+        <button type="button" id="btn-import" class="primary">投入する</button>
+      </div>
+      <pre id="import-log" class="log mono" hidden></pre>
+    </section>
+
+    <section class="panel">
+      <h2>顔写真・ロゴ</h2>
+      <div class="row">
+        <label>チーム
+          <select id="team"></select>
+        </label>
+        <button type="button" id="btn-export">このチームの JSON を書き出す</button>
+        <label>チームのロゴ（PNG 推奨）
+          <input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp">
+        </label>
+      </div>
+      <p id="people-status" class="status"></p>
+      <table class="list">
+        <thead><tr><th>写真</th><th>区分</th><th>背番号</th><th>氏名</th><th>ID</th><th>写真を登録（JPEG / PNG / WebP、5MB まで）</th></tr></thead>
+        <tbody id="people"></tbody>
+      </table>
+    </section>
+  </main>
+  <script type="module" src="/js/admin.js"></script>
+</body>
+</html>

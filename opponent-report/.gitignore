@@ -1,0 +1,8 @@
+node_modules/
+.wrangler/
+public/js/
+public/fonts/
+data/demo-images/
+*.pptx
+*.pdf
+.dev.vars

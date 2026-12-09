@@ -1,0 +1,3042 @@
+{
+  "version": 1,
+  "note": "デモ用の架空データです。実在のチーム・人物とは関係ありません。",
+  "teams": [
+    {
+      "id": "sample-united",
+      "name_ja": "サンプル・ユナイテッド",
+      "name_en": "Sample United FC",
+      "short_name": "サンプルU",
+      "country": "（架空）",
+      "league_name": "サンプル・プロリーグ",
+      "primary_color": "#B3122E"
+    }
+  ],
+  "competitions": [
+    {
+      "id": "acle-2026-27",
+      "name_ja": "AFCチャンピオンズリーグエリート 2026/27",
+      "short_name": "ACLE",
+      "category": "acle"
+    },
+    {
+      "id": "sample-league-2026",
+      "name_ja": "サンプル・プロリーグ 2026",
+      "short_name": "リーグ",
+      "category": "league"
+    },
+    {
+      "id": "sample-cup-2026",
+      "name_ja": "サンプル・カップ 2026",
+      "short_name": "カップ",
+      "category": "domestic_cup"
+    }
+  ],
+  "people": [
+    {
+      "id": "mgr-benavides",
+      "name_ja": "ルーカス・ベナビデス",
+      "name_en": "Lucas Benavides",
+      "birth_date": "1979-03-14",
+      "nationality": "アルゼンチン",
+      "playing_position": "守備的MF（ボランチ）",
+      "playing_career": "エスタディオ・ノルテ（1998–2006）→ ポルト・サンプル（2006–2011）。国内リーグ通算 287 試合出場。",
+      "personality": "規律と準備を重んじる理論派。試合中はテクニカルエリアで細かく指示を出し続ける。若手の抜擢に積極的で、記者会見では相手を分析した具体的な言葉を使う。判定への抗議で警告を受けることがある。",
+      "coaching_career": [
+        {
+          "period": "2012–2015",
+          "team_name": "エスタディオ・ノルテ U-18",
+          "role_title": "監督"
+        },
+        {
+          "period": "2015–2018",
+          "team_name": "エスタディオ・ノルテ",
+          "role_title": "アシスタントコーチ"
+        },
+        {
+          "period": "2018–2021",
+          "team_name": "クラブ・アトレティコ・サンプル",
+          "role_title": "ヘッドコーチ"
+        },
+        {
+          "period": "2021–2024.6",
+          "team_name": "デポルティボ・リオ・サンプル",
+          "role_title": "監督"
+        },
+        {
+          "period": "2024.7–",
+          "team_name": "サンプル・ユナイテッド",
+          "role_title": "監督"
+        }
+      ]
+    },
+    {
+      "id": "coach-ishida",
+      "name_ja": "石田 健吾",
+      "name_en": "Kengo Ishida",
+      "birth_date": "1983-08-02",
+      "nationality": "日本"
+    },
+    {
+      "id": "coach-moreno",
+      "name_ja": "ディエゴ・モレノ",
+      "name_en": "Diego Moreno",
+      "birth_date": "1981-11-20",
+      "nationality": "アルゼンチン"
+    },
+    {
+      "id": "coach-kubo",
+      "name_ja": "久保 達也",
+      "name_en": "Tatsuya Kubo",
+      "birth_date": "1976-05-09",
+      "nationality": "日本"
+    },
+    {
+      "id": "coach-alvarez",
+      "name_ja": "マルコ・アルバレス",
+      "name_en": "Marco Alvarez",
+      "birth_date": "1985-01-30",
+      "nationality": "スペイン"
+    },
+    {
+      "id": "p-takeuchi",
+      "name_ja": "竹内 翔",
+      "name_en": "Sho Takeuchi",
+      "birth_date": "1995-04-11",
+      "nationality": "日本"
+    },
+    {
+      "id": "p-ogawa",
+      "name_ja": "小川 陸",
+      "name_en": "Riku Ogawa",
+      "birth_date": "2001-09-03",
+      "nationality": "日本"
+    },
+    {
+      "id": "p-nakano",
+      "name_ja": "中野 拓真",
+      "name_en": "Takuma Nakano",
+      "birth_date": "1998-02-17",
+      "nationality": "日本"
+    },
+    {
+      "id": "p-silva",
+      "name_ja": "ヘナト・シウバ",
+      "name_en": "Renato Silva",
+      "birth_date": "1996-07-22",
+      "nationality": "ブラジル"
+    },
+    {
+      "id": "p-mori",
+      "name_ja": "森 大輝",
+      "name_en": "Daiki Mori",
+      "birth_date": "1999-12-01",
+      "nationality": "日本"
+    },
+    {
+      "id": "p-hayashi",
+      "name_ja": "林 優斗",
+      "name_en": "Yuto Hayashi",
+      "birth_date": "1997-03-28",
+      "nationality": "日本"
+    },
+    {
+      "id": "p-kondo",
+      "name_ja": "近藤 蓮",
+      "name_en": "Ren Kondo",
+      "birth_date": "2003-06-14",
+      "nationality": "日本"
+    },
+    {
+      "id": "p-saito",
+      "name_ja": "斉藤 海斗",
+      "name_en": "Kaito Saito",
+      "birth_date": "2000-10-09",
+      "nationality": "日本"
+    },
+    {
+      "id": "p-endo",
+      "name_ja": "遠藤 樹",
+      "name_en": "Itsuki Endo",
+      "birth_date": "2002-01-25",
+      "nationality": "日本"
+    },
+    {
+      "id": "p-yamada",
+      "name_ja": "山田 健太",
+      "name_en": "Kenta Yamada",
+      "birth_date": "1994-08-30",
+      "nationality": "日本"
+    },
+    {
+      "id": "p-park",
+      "name_ja": "パク・ジフン",
+      "name_en": "Park Ji-hoon",
+      "birth_date": "1997-05-19",
+      "nationality": "韓国"
+    },
+    {
+      "id": "p-fujita",
+      "name_ja": "藤田 颯",
+      "name_en": "Hayate Fujita",
+      "birth_date": "2004-02-08",
+      "nationality": "日本"
+    },
+    {
+      "id": "p-matsumoto",
+      "name_ja": "松本 悠真",
+      "name_en": "Yuma Matsumoto",
+      "birth_date": "1998-11-11",
+      "nationality": "日本"
+    },
+    {
+      "id": "p-ferreira",
+      "name_ja": "ルーカス・フェヘイラ",
+      "name_en": "Lucas Ferreira",
+      "birth_date": "1996-01-04",
+      "nationality": "ブラジル"
+    },
+    {
+      "id": "p-inoue",
+      "name_ja": "井上 陽向",
+      "name_en": "Hinata Inoue",
+      "birth_date": "2000-04-27",
+      "nationality": "日本"
+    },
+    {
+      "id": "p-kimura",
+      "name_ja": "木村 光",
+      "name_en": "Hikaru Kimura",
+      "birth_date": "1999-09-15",
+      "nationality": "日本"
+    },
+    {
+      "id": "p-shimizu",
+      "name_ja": "清水 朝陽",
+      "name_en": "Asahi Shimizu",
+      "birth_date": "2005-03-03",
+      "nationality": "日本"
+    },
+    {
+      "id": "p-okada",
+      "name_ja": "岡田 隼",
+      "name_en": "Shun Okada",
+      "birth_date": "1998-06-06",
+      "nationality": "日本"
+    },
+    {
+      "id": "p-mendes",
+      "name_ja": "ガブリエル・メンデス",
+      "name_en": "Gabriel Mendes",
+      "birth_date": "1995-12-12",
+      "nationality": "ポルトガル"
+    },
+    {
+      "id": "p-aoki",
+      "name_ja": "青木 琉生",
+      "name_en": "Ryusei Aoki",
+      "birth_date": "2002-07-07",
+      "nationality": "日本"
+    },
+    {
+      "id": "p-hara",
+      "name_ja": "原 一真",
+      "name_en": "Kazuma Hara",
+      "birth_date": "2001-05-21",
+      "nationality": "日本"
+    },
+    {
+      "id": "p-ueda",
+      "name_ja": "上田 翼",
+      "name_en": "Tsubasa Ueda",
+      "birth_date": "2006-10-10",
+      "nationality": "日本"
+    }
+  ],
+  "memberships": [
+    {
+      "team_id": "sample-united",
+      "person_id": "mgr-benavides",
+      "role": "manager",
+      "title": "監督",
+      "start_date": "2024-07-01"
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "coach-ishida",
+      "role": "coach",
+      "title": "ヘッドコーチ",
+      "start_date": "2024-07-01",
+      "sort_order": 1
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "coach-moreno",
+      "role": "coach",
+      "title": "アシスタントコーチ（分析担当）",
+      "start_date": "2024-07-01",
+      "sort_order": 2
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "coach-kubo",
+      "role": "coach",
+      "title": "GKコーチ",
+      "start_date": "2024-07-01",
+      "sort_order": 3
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "coach-alvarez",
+      "role": "coach",
+      "title": "フィジカルコーチ",
+      "start_date": "2024-07-01",
+      "sort_order": 4
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "p-takeuchi",
+      "role": "player",
+      "squad_number": 1,
+      "position": "GK",
+      "detail_position": "GK",
+      "start_date": "2024-01-01",
+      "sort_order": 0
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "p-ogawa",
+      "role": "player",
+      "squad_number": 21,
+      "position": "GK",
+      "detail_position": "GK",
+      "start_date": "2024-01-01",
+      "sort_order": 1
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "p-nakano",
+      "role": "player",
+      "squad_number": 2,
+      "position": "DF",
+      "detail_position": "右SB",
+      "start_date": "2024-01-01",
+      "sort_order": 2
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "p-silva",
+      "role": "player",
+      "squad_number": 4,
+      "position": "DF",
+      "detail_position": "CB",
+      "start_date": "2024-01-01",
+      "sort_order": 3
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "p-mori",
+      "role": "player",
+      "squad_number": 5,
+      "position": "DF",
+      "detail_position": "CB",
+      "start_date": "2024-01-01",
+      "sort_order": 4
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "p-hayashi",
+      "role": "player",
+      "squad_number": 3,
+      "position": "DF",
+      "detail_position": "左SB",
+      "start_date": "2024-01-01",
+      "sort_order": 5
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "p-kondo",
+      "role": "player",
+      "squad_number": 22,
+      "position": "DF",
+      "detail_position": "CB",
+      "start_date": "2024-01-01",
+      "sort_order": 6
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "p-saito",
+      "role": "player",
+      "squad_number": 24,
+      "position": "DF",
+      "detail_position": "右SB",
+      "start_date": "2024-01-01",
+      "sort_order": 7
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "p-endo",
+      "role": "player",
+      "squad_number": 23,
+      "position": "DF",
+      "detail_position": "左SB",
+      "start_date": "2024-01-01",
+      "sort_order": 8
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "p-yamada",
+      "role": "player",
+      "squad_number": 6,
+      "position": "MF",
+      "detail_position": "ボランチ",
+      "start_date": "2024-01-01",
+      "sort_order": 9
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "p-park",
+      "role": "player",
+      "squad_number": 8,
+      "position": "MF",
+      "detail_position": "ボランチ",
+      "start_date": "2024-01-01",
+      "sort_order": 10
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "p-fujita",
+      "role": "player",
+      "squad_number": 16,
+      "position": "MF",
+      "detail_position": "ボランチ",
+      "start_date": "2024-01-01",
+      "sort_order": 11
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "p-matsumoto",
+      "role": "player",
+      "squad_number": 14,
+      "position": "MF",
+      "detail_position": "ボランチ",
+      "start_date": "2024-01-01",
+      "sort_order": 12
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "p-ferreira",
+      "role": "player",
+      "squad_number": 10,
+      "position": "MF",
+      "detail_position": "トップ下",
+      "start_date": "2024-01-01",
+      "sort_order": 13
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "p-inoue",
+      "role": "player",
+      "squad_number": 7,
+      "position": "MF",
+      "detail_position": "右SH",
+      "start_date": "2024-01-01",
+      "sort_order": 14
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "p-kimura",
+      "role": "player",
+      "squad_number": 11,
+      "position": "MF",
+      "detail_position": "左SH",
+      "start_date": "2024-01-01",
+      "sort_order": 15
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "p-shimizu",
+      "role": "player",
+      "squad_number": 17,
+      "position": "MF",
+      "detail_position": "左SH",
+      "start_date": "2024-01-01",
+      "sort_order": 16
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "p-okada",
+      "role": "player",
+      "squad_number": 19,
+      "position": "MF",
+      "detail_position": "トップ下",
+      "start_date": "2024-01-01",
+      "sort_order": 17
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "p-mendes",
+      "role": "player",
+      "squad_number": 9,
+      "position": "FW",
+      "detail_position": "CF",
+      "start_date": "2024-01-01",
+      "sort_order": 18
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "p-aoki",
+      "role": "player",
+      "squad_number": 18,
+      "position": "FW",
+      "detail_position": "CF",
+      "start_date": "2024-01-01",
+      "sort_order": 19
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "p-hara",
+      "role": "player",
+      "squad_number": 27,
+      "position": "FW",
+      "detail_position": "右WG",
+      "start_date": "2024-01-01",
+      "sort_order": 20
+    },
+    {
+      "team_id": "sample-united",
+      "person_id": "p-ueda",
+      "role": "player",
+      "squad_number": 30,
+      "position": "FW",
+      "detail_position": "CF",
+      "start_date": "2024-01-01",
+      "sort_order": 21
+    }
+  ],
+  "matches": [
+    {
+      "id": "su-2026-01",
+      "team_id": "sample-united",
+      "competition_id": "sample-league-2026",
+      "season": "2026",
+      "round_label": "第17節",
+      "match_date": "2026-06-13",
+      "venue": "H",
+      "opponent_name": "桜台SC",
+      "manager_id": "mgr-benavides",
+      "goals_for": 1,
+      "goals_against": 0,
+      "shapes": {
+        "base": {
+          "formation": "4-2-3-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-saito",
+            "LDM": "p-yamada",
+            "RDM": "p-park",
+            "LAM": "p-kimura",
+            "AM": "p-ferreira",
+            "RAM": "p-inoue",
+            "CF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-hayashi",
+            "CB": "p-mori",
+            "RCB": "p-silva",
+            "LCM": "p-yamada",
+            "RCM": "p-saito",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-1-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-saito",
+            "LM": "p-kimura",
+            "LDM": "p-yamada",
+            "RDM": "p-park",
+            "RM": "p-inoue",
+            "AM": "p-ferreira",
+            "CF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 55,
+          "out": "p-kimura",
+          "in": "p-shimizu"
+        },
+        {
+          "minute": 60,
+          "out": "p-mendes",
+          "in": "p-aoki"
+        },
+        {
+          "minute": 68,
+          "out": "p-ferreira",
+          "in": "p-okada"
+        },
+        {
+          "minute": 71,
+          "out": "p-park",
+          "in": "p-fujita"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-02",
+      "team_id": "sample-united",
+      "competition_id": "sample-league-2026",
+      "season": "2026",
+      "round_label": "第18節",
+      "match_date": "2026-06-20",
+      "venue": "A",
+      "opponent_name": "高原FC",
+      "manager_id": "mgr-benavides",
+      "goals_for": 2,
+      "goals_against": 0,
+      "shapes": {
+        "base": {
+          "formation": "4-2-3-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LDM": "p-yamada",
+            "RDM": "p-park",
+            "LAM": "p-kimura",
+            "AM": "p-okada",
+            "RAM": "p-inoue",
+            "CF": "p-aoki"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-hayashi",
+            "CB": "p-mori",
+            "RCB": "p-silva",
+            "LCM": "p-yamada",
+            "RCM": "p-nakano",
+            "LW": "p-kimura",
+            "LIH": "p-okada",
+            "CF": "p-aoki",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-okada",
+            "RCF": "p-aoki"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 54,
+          "out": "p-inoue",
+          "in": "p-hara"
+        },
+        {
+          "minute": 64,
+          "out": "p-nakano",
+          "in": "p-saito"
+        },
+        {
+          "minute": 72,
+          "out": "p-hayashi",
+          "in": "p-endo"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-03",
+      "team_id": "sample-united",
+      "competition_id": "sample-league-2026",
+      "season": "2026",
+      "round_label": "第19節",
+      "match_date": "2026-06-27",
+      "venue": "H",
+      "opponent_name": "北港FC",
+      "manager_id": "mgr-benavides",
+      "goals_for": 3,
+      "goals_against": 2,
+      "shapes": {
+        "base": {
+          "formation": "4-2-3-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-endo",
+            "LCB": "p-mori",
+            "RCB": "p-kondo",
+            "RB": "p-nakano",
+            "LDM": "p-yamada",
+            "RDM": "p-park",
+            "LAM": "p-kimura",
+            "AM": "p-ferreira",
+            "RAM": "p-inoue",
+            "CF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-endo",
+            "CB": "p-mori",
+            "RCB": "p-kondo",
+            "LCM": "p-yamada",
+            "RCM": "p-nakano",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-1-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-endo",
+            "LCB": "p-mori",
+            "RCB": "p-kondo",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LDM": "p-yamada",
+            "RDM": "p-park",
+            "RM": "p-inoue",
+            "AM": "p-ferreira",
+            "CF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 59,
+          "out": "p-mendes",
+          "in": "p-aoki"
+        },
+        {
+          "minute": 63,
+          "out": "p-inoue",
+          "in": "p-hara"
+        },
+        {
+          "minute": 73,
+          "out": "p-kimura",
+          "in": "p-shimizu"
+        },
+        {
+          "minute": 80,
+          "out": "p-ferreira",
+          "in": "p-okada"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-04",
+      "team_id": "sample-united",
+      "competition_id": "sample-league-2026",
+      "season": "2026",
+      "round_label": "第20節",
+      "match_date": "2026-07-04",
+      "venue": "A",
+      "opponent_name": "中央SC",
+      "manager_id": "mgr-benavides",
+      "goals_for": 1,
+      "goals_against": 3,
+      "shapes": {
+        "base": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-hara",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-hayashi",
+            "CB": "p-mori",
+            "RCB": "p-silva",
+            "LCM": "p-yamada",
+            "RCM": "p-nakano",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-park",
+            "RW": "p-hara"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-1-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LDM": "p-yamada",
+            "RDM": "p-park",
+            "RM": "p-hara",
+            "AM": "p-ferreira",
+            "CF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 58,
+          "out": "p-park",
+          "in": "p-fujita"
+        },
+        {
+          "minute": 68,
+          "out": "p-ferreira",
+          "in": "p-okada"
+        },
+        {
+          "minute": 70,
+          "out": "p-hayashi",
+          "in": "p-endo"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-05",
+      "team_id": "sample-united",
+      "competition_id": "sample-league-2026",
+      "season": "2026",
+      "round_label": "第21節",
+      "match_date": "2026-07-11",
+      "venue": "H",
+      "opponent_name": "北港FC",
+      "manager_id": "mgr-benavides",
+      "goals_for": 0,
+      "goals_against": 0,
+      "shapes": {
+        "base": {
+          "formation": "4-2-3-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-kondo",
+            "RB": "p-nakano",
+            "LDM": "p-yamada",
+            "RDM": "p-park",
+            "LAM": "p-kimura",
+            "AM": "p-ferreira",
+            "RAM": "p-inoue",
+            "CF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-hayashi",
+            "CB": "p-mori",
+            "RCB": "p-kondo",
+            "LCM": "p-yamada",
+            "RCM": "p-nakano",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-kondo",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 63,
+          "out": "p-kimura",
+          "in": "p-shimizu"
+        },
+        {
+          "minute": 70,
+          "out": "p-inoue",
+          "in": "p-hara"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-06",
+      "team_id": "sample-united",
+      "competition_id": "sample-cup-2026",
+      "season": "2026",
+      "round_label": "3回戦",
+      "match_date": "2026-07-15",
+      "venue": "A",
+      "opponent_name": "山間FC",
+      "manager_id": "mgr-benavides",
+      "goals_for": 4,
+      "goals_against": 2,
+      "shapes": {
+        "base": {
+          "formation": "4-2-3-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LDM": "p-yamada",
+            "RDM": "p-park",
+            "LAM": "p-shimizu",
+            "AM": "p-ferreira",
+            "RAM": "p-inoue",
+            "CF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-hayashi",
+            "CB": "p-mori",
+            "RCB": "p-silva",
+            "LCM": "p-yamada",
+            "RCM": "p-nakano",
+            "LW": "p-shimizu",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-shimizu",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 64,
+          "out": "p-inoue",
+          "in": "p-hara"
+        },
+        {
+          "minute": 70,
+          "out": "p-mendes",
+          "in": "p-aoki"
+        },
+        {
+          "minute": 76,
+          "out": "p-park",
+          "in": "p-fujita"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-07",
+      "team_id": "sample-united",
+      "competition_id": "sample-league-2026",
+      "season": "2026",
+      "round_label": "第22節",
+      "match_date": "2026-07-19",
+      "venue": "H",
+      "opponent_name": "城北レンジャーズ",
+      "manager_id": "mgr-benavides",
+      "goals_for": 3,
+      "goals_against": 1,
+      "shapes": {
+        "base": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-endo",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-saito",
+            "LM": "p-shimizu",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-endo",
+            "CB": "p-mori",
+            "RCB": "p-silva",
+            "LCM": "p-yamada",
+            "RCM": "p-saito",
+            "LW": "p-shimizu",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-1-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-endo",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-saito",
+            "LM": "p-shimizu",
+            "LDM": "p-yamada",
+            "RDM": "p-park",
+            "RM": "p-inoue",
+            "AM": "p-ferreira",
+            "CF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 51,
+          "out": "p-inoue",
+          "in": "p-hara"
+        },
+        {
+          "minute": 57,
+          "out": "p-mendes",
+          "in": "p-aoki"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-08",
+      "team_id": "sample-united",
+      "competition_id": "sample-league-2026",
+      "season": "2026",
+      "round_label": "第23節",
+      "match_date": "2026-08-01",
+      "venue": "A",
+      "opponent_name": "桜台SC",
+      "manager_id": "mgr-benavides",
+      "goals_for": 0,
+      "goals_against": 3,
+      "shapes": {
+        "base": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-kondo",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-hara",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-hayashi",
+            "CB": "p-mori",
+            "RCB": "p-kondo",
+            "LCM": "p-yamada",
+            "RCM": "p-nakano",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-park",
+            "RW": "p-hara"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-kondo",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-hara",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 54,
+          "out": "p-ferreira",
+          "in": "p-okada"
+        },
+        {
+          "minute": 61,
+          "out": "p-mendes",
+          "in": "p-aoki"
+        },
+        {
+          "minute": 62,
+          "out": "p-park",
+          "in": "p-fujita"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-09",
+      "team_id": "sample-united",
+      "competition_id": "sample-league-2026",
+      "season": "2026",
+      "round_label": "第24節",
+      "match_date": "2026-08-08",
+      "venue": "H",
+      "opponent_name": "東都FC",
+      "manager_id": "mgr-benavides",
+      "goals_for": 3,
+      "goals_against": 1,
+      "shapes": {
+        "base": {
+          "formation": "4-2-3-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-endo",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LDM": "p-fujita",
+            "RDM": "p-park",
+            "LAM": "p-kimura",
+            "AM": "p-ferreira",
+            "RAM": "p-inoue",
+            "CF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-endo",
+            "CB": "p-mori",
+            "RCB": "p-silva",
+            "LCM": "p-fujita",
+            "RCM": "p-nakano",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-endo",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LCM": "p-fujita",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 56,
+          "out": "p-kimura",
+          "in": "p-shimizu"
+        },
+        {
+          "minute": 64,
+          "out": "p-ferreira",
+          "in": "p-okada"
+        },
+        {
+          "minute": 73,
+          "out": "p-fujita",
+          "in": "p-matsumoto"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-10",
+      "team_id": "sample-united",
+      "competition_id": "sample-league-2026",
+      "season": "2026",
+      "round_label": "第25節",
+      "match_date": "2026-08-15",
+      "venue": "A",
+      "opponent_name": "北港FC",
+      "manager_id": "mgr-benavides",
+      "goals_for": 0,
+      "goals_against": 0,
+      "shapes": {
+        "base": {
+          "formation": "4-2-3-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LDM": "p-yamada",
+            "RDM": "p-park",
+            "LAM": "p-kimura",
+            "AM": "p-ferreira",
+            "RAM": "p-inoue",
+            "CF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "2-3-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "LCM": "p-hayashi",
+            "CM": "p-yamada",
+            "RCM": "p-nakano",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 56,
+          "out": "p-mendes",
+          "in": "p-aoki"
+        },
+        {
+          "minute": 64,
+          "out": "p-ferreira",
+          "in": "p-okada"
+        },
+        {
+          "minute": 73,
+          "out": "p-inoue",
+          "in": "p-hara"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-11",
+      "team_id": "sample-united",
+      "competition_id": "sample-cup-2026",
+      "season": "2026",
+      "round_label": "準々決勝",
+      "match_date": "2026-08-19",
+      "venue": "H",
+      "opponent_name": "湾岸ユナイテッド",
+      "manager_id": "mgr-benavides",
+      "goals_for": 1,
+      "goals_against": 3,
+      "shapes": {
+        "base": {
+          "formation": "4-2-3-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LDM": "p-fujita",
+            "RDM": "p-park",
+            "LAM": "p-kimura",
+            "AM": "p-okada",
+            "RAM": "p-inoue",
+            "CF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-hayashi",
+            "CB": "p-mori",
+            "RCB": "p-silva",
+            "LCM": "p-fujita",
+            "RCM": "p-nakano",
+            "LW": "p-kimura",
+            "LIH": "p-okada",
+            "CF": "p-mendes",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LCM": "p-fujita",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-okada",
+            "RCF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 55,
+          "out": "p-kimura",
+          "in": "p-shimizu"
+        },
+        {
+          "minute": 64,
+          "out": "p-nakano",
+          "in": "p-saito"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-12",
+      "team_id": "sample-united",
+      "competition_id": "sample-league-2026",
+      "season": "2026",
+      "round_label": "第26節",
+      "match_date": "2026-08-22",
+      "venue": "A",
+      "opponent_name": "北港FC",
+      "manager_id": "mgr-benavides",
+      "goals_for": 2,
+      "goals_against": 1,
+      "shapes": {
+        "base": {
+          "formation": "4-2-3-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-kondo",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LDM": "p-yamada",
+            "RDM": "p-park",
+            "LAM": "p-shimizu",
+            "AM": "p-ferreira",
+            "RAM": "p-inoue",
+            "CF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-hayashi",
+            "CB": "p-kondo",
+            "RCB": "p-silva",
+            "LCM": "p-yamada",
+            "RCM": "p-nakano",
+            "LW": "p-shimizu",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-kondo",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-shimizu",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 51,
+          "out": "p-mendes",
+          "in": "p-ueda"
+        },
+        {
+          "minute": 55,
+          "out": "p-ferreira",
+          "in": "p-okada"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-13",
+      "team_id": "sample-united",
+      "competition_id": "sample-league-2026",
+      "season": "2026",
+      "round_label": "第27節",
+      "match_date": "2026-08-29",
+      "venue": "H",
+      "opponent_name": "南洋FC",
+      "manager_id": "mgr-benavides",
+      "goals_for": 1,
+      "goals_against": 0,
+      "shapes": {
+        "base": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-endo",
+            "LCB": "p-kondo",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-shimizu",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-hara",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "2-3-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-kondo",
+            "RCB": "p-silva",
+            "LCM": "p-endo",
+            "CM": "p-yamada",
+            "RCM": "p-nakano",
+            "LW": "p-shimizu",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-park",
+            "RW": "p-hara"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-endo",
+            "LCB": "p-kondo",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-shimizu",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-hara",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 57,
+          "out": "p-nakano",
+          "in": "p-saito"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-14",
+      "team_id": "sample-united",
+      "competition_id": "sample-league-2026",
+      "season": "2026",
+      "round_label": "第28節",
+      "match_date": "2026-09-12",
+      "venue": "A",
+      "opponent_name": "城北レンジャーズ",
+      "manager_id": "mgr-benavides",
+      "goals_for": 4,
+      "goals_against": 2,
+      "shapes": {
+        "base": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-saito",
+            "LM": "p-kimura",
+            "LCM": "p-fujita",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-okada",
+            "RCF": "p-aoki"
+          }
+        },
+        "in_possession": {
+          "formation": "2-3-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "LCM": "p-hayashi",
+            "CM": "p-fujita",
+            "RCM": "p-saito",
+            "LW": "p-kimura",
+            "LIH": "p-okada",
+            "CF": "p-aoki",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-saito",
+            "LM": "p-kimura",
+            "LCM": "p-fujita",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-okada",
+            "RCF": "p-aoki"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 65,
+          "out": "p-inoue",
+          "in": "p-hara"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-15",
+      "team_id": "sample-united",
+      "competition_id": "acle-2026-27",
+      "season": "2026-27",
+      "round_label": "リーグステージ MD1",
+      "match_date": "2026-09-16",
+      "venue": "H",
+      "opponent_name": "イースタン・タイガース",
+      "manager_id": "mgr-benavides",
+      "goals_for": 1,
+      "goals_against": 1,
+      "shapes": {
+        "base": {
+          "formation": "4-2-3-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LDM": "p-yamada",
+            "RDM": "p-park",
+            "LAM": "p-kimura",
+            "AM": "p-ferreira",
+            "RAM": "p-inoue",
+            "CF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-hayashi",
+            "CB": "p-mori",
+            "RCB": "p-silva",
+            "LCM": "p-yamada",
+            "RCM": "p-nakano",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 61,
+          "out": "p-nakano",
+          "in": "p-saito"
+        },
+        {
+          "minute": 75,
+          "out": "p-park",
+          "in": "p-fujita"
+        },
+        {
+          "minute": 88,
+          "out": "p-inoue",
+          "in": "p-hara"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-16",
+      "team_id": "sample-united",
+      "competition_id": "sample-league-2026",
+      "season": "2026",
+      "round_label": "第29節",
+      "match_date": "2026-09-20",
+      "venue": "A",
+      "opponent_name": "海浜ヴィクトリー",
+      "manager_id": "mgr-benavides",
+      "goals_for": 3,
+      "goals_against": 1,
+      "shapes": {
+        "base": {
+          "formation": "4-2-3-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-saito",
+            "LDM": "p-yamada",
+            "RDM": "p-matsumoto",
+            "LAM": "p-kimura",
+            "AM": "p-ferreira",
+            "RAM": "p-inoue",
+            "CF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "2-3-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "LCM": "p-hayashi",
+            "CM": "p-yamada",
+            "RCM": "p-saito",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-matsumoto",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-1-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-saito",
+            "LM": "p-kimura",
+            "LDM": "p-yamada",
+            "RDM": "p-matsumoto",
+            "RM": "p-inoue",
+            "AM": "p-ferreira",
+            "CF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 53,
+          "out": "p-mendes",
+          "in": "p-aoki"
+        },
+        {
+          "minute": 59,
+          "out": "p-kimura",
+          "in": "p-shimizu"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-17",
+      "team_id": "sample-united",
+      "competition_id": "sample-league-2026",
+      "season": "2026",
+      "round_label": "第30節",
+      "match_date": "2026-09-27",
+      "venue": "H",
+      "opponent_name": "青葉シティ",
+      "manager_id": "mgr-benavides",
+      "goals_for": 1,
+      "goals_against": 0,
+      "shapes": {
+        "base": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-kondo",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LCM": "p-fujita",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-ferreira",
+            "RCF": "p-aoki"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-hayashi",
+            "CB": "p-kondo",
+            "RCB": "p-silva",
+            "LCM": "p-fujita",
+            "RCM": "p-nakano",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-aoki",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-1-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-kondo",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LDM": "p-fujita",
+            "RDM": "p-park",
+            "RM": "p-inoue",
+            "AM": "p-ferreira",
+            "CF": "p-aoki"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 61,
+          "out": "p-nakano",
+          "in": "p-saito"
+        },
+        {
+          "minute": 62,
+          "out": "p-hayashi",
+          "in": "p-endo"
+        },
+        {
+          "minute": 69,
+          "out": "p-fujita",
+          "in": "p-matsumoto"
+        },
+        {
+          "minute": 76,
+          "out": "p-inoue",
+          "in": "p-hara"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-18",
+      "team_id": "sample-united",
+      "competition_id": "acle-2026-27",
+      "season": "2026-27",
+      "round_label": "リーグステージ MD2",
+      "match_date": "2026-09-30",
+      "venue": "A",
+      "opponent_name": "イースタン・タイガース",
+      "manager_id": "mgr-benavides",
+      "goals_for": 4,
+      "goals_against": 1,
+      "shapes": {
+        "base": {
+          "formation": "4-2-3-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LDM": "p-yamada",
+            "RDM": "p-park",
+            "LAM": "p-kimura",
+            "AM": "p-ferreira",
+            "RAM": "p-inoue",
+            "CF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-hayashi",
+            "CB": "p-mori",
+            "RCB": "p-silva",
+            "LCM": "p-yamada",
+            "RCM": "p-nakano",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 51,
+          "out": "p-mendes",
+          "in": "p-aoki"
+        },
+        {
+          "minute": 55,
+          "out": "p-inoue",
+          "in": "p-hara"
+        },
+        {
+          "minute": 60,
+          "out": "p-nakano",
+          "in": "p-saito"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-19",
+      "team_id": "sample-united",
+      "competition_id": "sample-league-2026",
+      "season": "2026",
+      "round_label": "第31節",
+      "match_date": "2026-10-04",
+      "venue": "H",
+      "opponent_name": "港南ロイヤルズ",
+      "manager_id": "mgr-benavides",
+      "goals_for": 2,
+      "goals_against": 0,
+      "shapes": {
+        "base": {
+          "formation": "4-2-3-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LDM": "p-yamada",
+            "RDM": "p-park",
+            "LAM": "p-kimura",
+            "AM": "p-ferreira",
+            "RAM": "p-inoue",
+            "CF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-hayashi",
+            "CB": "p-mori",
+            "RCB": "p-silva",
+            "LCM": "p-yamada",
+            "RCM": "p-nakano",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 56,
+          "out": "p-kimura",
+          "in": "p-shimizu"
+        },
+        {
+          "minute": 59,
+          "out": "p-park",
+          "in": "p-fujita"
+        },
+        {
+          "minute": 72,
+          "out": "p-mendes",
+          "in": "p-aoki"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-20",
+      "team_id": "sample-united",
+      "competition_id": "sample-cup-2026",
+      "season": "2026",
+      "round_label": "準決勝",
+      "match_date": "2026-10-14",
+      "venue": "A",
+      "opponent_name": "山間FC",
+      "manager_id": "mgr-benavides",
+      "goals_for": 1,
+      "goals_against": 0,
+      "shapes": {
+        "base": {
+          "formation": "4-2-3-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-endo",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LDM": "p-yamada",
+            "RDM": "p-park",
+            "LAM": "p-kimura",
+            "AM": "p-ferreira",
+            "RAM": "p-inoue",
+            "CF": "p-aoki"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-endo",
+            "CB": "p-mori",
+            "RCB": "p-silva",
+            "LCM": "p-yamada",
+            "RCM": "p-nakano",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-aoki",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-endo",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-ferreira",
+            "RCF": "p-aoki"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 54,
+          "out": "p-aoki",
+          "in": "p-ueda"
+        },
+        {
+          "minute": 65,
+          "out": "p-kimura",
+          "in": "p-shimizu"
+        },
+        {
+          "minute": 73,
+          "out": "p-inoue",
+          "in": "p-hara"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-21",
+      "team_id": "sample-united",
+      "competition_id": "sample-league-2026",
+      "season": "2026",
+      "round_label": "第32節",
+      "match_date": "2026-10-18",
+      "venue": "H",
+      "opponent_name": "港南ロイヤルズ",
+      "manager_id": "mgr-benavides",
+      "goals_for": 3,
+      "goals_against": 1,
+      "shapes": {
+        "base": {
+          "formation": "4-2-3-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-kondo",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LDM": "p-yamada",
+            "RDM": "p-matsumoto",
+            "LAM": "p-kimura",
+            "AM": "p-ferreira",
+            "RAM": "p-inoue",
+            "CF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-hayashi",
+            "CB": "p-kondo",
+            "RCB": "p-silva",
+            "LCM": "p-yamada",
+            "RCM": "p-nakano",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-matsumoto",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-1-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-kondo",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LDM": "p-yamada",
+            "RDM": "p-matsumoto",
+            "RM": "p-inoue",
+            "AM": "p-ferreira",
+            "CF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 54,
+          "out": "p-ferreira",
+          "in": "p-okada"
+        },
+        {
+          "minute": 62,
+          "out": "p-kimura",
+          "in": "p-shimizu"
+        },
+        {
+          "minute": 69,
+          "out": "p-mendes",
+          "in": "p-aoki"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-22",
+      "team_id": "sample-united",
+      "competition_id": "acle-2026-27",
+      "season": "2026-27",
+      "round_label": "リーグステージ MD3",
+      "match_date": "2026-10-21",
+      "venue": "A",
+      "opponent_name": "ノーザン・ドラゴンズ",
+      "manager_id": "mgr-benavides",
+      "goals_for": 2,
+      "goals_against": 1,
+      "shapes": {
+        "base": {
+          "formation": "4-2-3-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-endo",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LDM": "p-yamada",
+            "RDM": "p-park",
+            "LAM": "p-kimura",
+            "AM": "p-ferreira",
+            "RAM": "p-inoue",
+            "CF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "2-3-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "LCM": "p-endo",
+            "CM": "p-yamada",
+            "RCM": "p-nakano",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-endo",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 54,
+          "out": "p-mendes",
+          "in": "p-ueda"
+        },
+        {
+          "minute": 61,
+          "out": "p-ferreira",
+          "in": "p-okada"
+        },
+        {
+          "minute": 67,
+          "out": "p-nakano",
+          "in": "p-saito"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-23",
+      "team_id": "sample-united",
+      "competition_id": "sample-league-2026",
+      "season": "2026",
+      "round_label": "第33節",
+      "match_date": "2026-10-25",
+      "venue": "H",
+      "opponent_name": "城北レンジャーズ",
+      "manager_id": "mgr-benavides",
+      "goals_for": 1,
+      "goals_against": 0,
+      "shapes": {
+        "base": {
+          "formation": "4-2-3-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LDM": "p-yamada",
+            "RDM": "p-park",
+            "LAM": "p-kimura",
+            "AM": "p-ferreira",
+            "RAM": "p-inoue",
+            "CF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "2-3-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "LCM": "p-hayashi",
+            "CM": "p-yamada",
+            "RCM": "p-nakano",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 52,
+          "out": "p-mendes",
+          "in": "p-aoki"
+        },
+        {
+          "minute": 66,
+          "out": "p-hayashi",
+          "in": "p-endo"
+        },
+        {
+          "minute": 66,
+          "out": "p-ferreira",
+          "in": "p-okada"
+        },
+        {
+          "minute": 72,
+          "out": "p-yamada",
+          "in": "p-matsumoto"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-24",
+      "team_id": "sample-united",
+      "competition_id": "sample-league-2026",
+      "season": "2026",
+      "round_label": "第34節",
+      "match_date": "2026-11-01",
+      "venue": "A",
+      "opponent_name": "海浜ヴィクトリー",
+      "manager_id": "mgr-benavides",
+      "goals_for": 0,
+      "goals_against": 2,
+      "shapes": {
+        "base": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-hayashi",
+            "CB": "p-mori",
+            "RCB": "p-silva",
+            "LCM": "p-yamada",
+            "RCM": "p-nakano",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-1-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LDM": "p-yamada",
+            "RDM": "p-park",
+            "RM": "p-inoue",
+            "AM": "p-ferreira",
+            "CF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 56,
+          "out": "p-mendes",
+          "in": "p-aoki"
+        },
+        {
+          "minute": 66,
+          "out": "p-yamada",
+          "in": "p-matsumoto"
+        },
+        {
+          "minute": 70,
+          "out": "p-ferreira",
+          "in": "p-okada"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-25",
+      "team_id": "sample-united",
+      "competition_id": "acle-2026-27",
+      "season": "2026-27",
+      "round_label": "リーグステージ MD4",
+      "match_date": "2026-11-04",
+      "venue": "H",
+      "opponent_name": "シルクロード・ユナイテッド",
+      "manager_id": "mgr-benavides",
+      "goals_for": 0,
+      "goals_against": 2,
+      "shapes": {
+        "base": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-hayashi",
+            "CB": "p-mori",
+            "RCB": "p-silva",
+            "LCM": "p-yamada",
+            "RCM": "p-nakano",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 58,
+          "out": "p-park",
+          "in": "p-fujita"
+        },
+        {
+          "minute": 67,
+          "out": "p-hayashi",
+          "in": "p-endo"
+        },
+        {
+          "minute": 75,
+          "out": "p-mendes",
+          "in": "p-aoki"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-26",
+      "team_id": "sample-united",
+      "competition_id": "sample-league-2026",
+      "season": "2026",
+      "round_label": "第35節",
+      "match_date": "2026-11-08",
+      "venue": "A",
+      "opponent_name": "桜台SC",
+      "manager_id": "mgr-benavides",
+      "goals_for": 1,
+      "goals_against": 3,
+      "shapes": {
+        "base": {
+          "formation": "3-4-2-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-mori",
+            "CB": "p-kondo",
+            "RCB": "p-silva",
+            "LWB": "p-hayashi",
+            "LDM": "p-fujita",
+            "RDM": "p-park",
+            "RWB": "p-saito",
+            "LAM": "p-kimura",
+            "RAM": "p-inoue",
+            "CF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-mori",
+            "CB": "p-kondo",
+            "RCB": "p-silva",
+            "LCM": "p-fujita",
+            "RCM": "p-park",
+            "LW": "p-hayashi",
+            "LIH": "p-kimura",
+            "CF": "p-mendes",
+            "RIH": "p-inoue",
+            "RW": "p-saito"
+          }
+        },
+        "out_of_possession": {
+          "formation": "5-4-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LWB": "p-hayashi",
+            "LCB": "p-mori",
+            "CB": "p-kondo",
+            "RCB": "p-silva",
+            "RWB": "p-saito",
+            "LM": "p-kimura",
+            "LCM": "p-fujita",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "CF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 67,
+          "out": "p-mendes",
+          "in": "p-ueda"
+        },
+        {
+          "minute": 75,
+          "out": "p-fujita",
+          "in": "p-matsumoto"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-27",
+      "team_id": "sample-united",
+      "competition_id": "sample-cup-2026",
+      "season": "2026",
+      "round_label": "決勝",
+      "match_date": "2026-11-14",
+      "venue": "H",
+      "opponent_name": "湾岸ユナイテッド",
+      "manager_id": "mgr-benavides",
+      "goals_for": 4,
+      "goals_against": 0,
+      "shapes": {
+        "base": {
+          "formation": "4-2-3-1",
+          "positions": {
+            "GK": "p-ogawa",
+            "LB": "p-endo",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LDM": "p-yamada",
+            "RDM": "p-park",
+            "LAM": "p-kimura",
+            "AM": "p-ferreira",
+            "RAM": "p-inoue",
+            "CF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "2-3-5",
+          "positions": {
+            "GK": "p-ogawa",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "LCM": "p-endo",
+            "CM": "p-yamada",
+            "RCM": "p-nakano",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-ogawa",
+            "LB": "p-endo",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 54,
+          "out": "p-ferreira",
+          "in": "p-okada"
+        },
+        {
+          "minute": 62,
+          "out": "p-kimura",
+          "in": "p-shimizu"
+        },
+        {
+          "minute": 66,
+          "out": "p-mendes",
+          "in": "p-aoki"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-28",
+      "team_id": "sample-united",
+      "competition_id": "acle-2026-27",
+      "season": "2026-27",
+      "round_label": "リーグステージ MD5",
+      "match_date": "2026-11-25",
+      "venue": "A",
+      "opponent_name": "イースタン・タイガース",
+      "manager_id": "mgr-benavides",
+      "goals_for": 0,
+      "goals_against": 1,
+      "shapes": {
+        "base": {
+          "formation": "4-2-3-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-saito",
+            "LDM": "p-fujita",
+            "RDM": "p-park",
+            "LAM": "p-kimura",
+            "AM": "p-ferreira",
+            "RAM": "p-inoue",
+            "CF": "p-aoki"
+          }
+        },
+        "in_possession": {
+          "formation": "2-3-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "LCM": "p-hayashi",
+            "CM": "p-fujita",
+            "RCM": "p-saito",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-aoki",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-1-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-saito",
+            "LM": "p-kimura",
+            "LDM": "p-fujita",
+            "RDM": "p-park",
+            "RM": "p-inoue",
+            "AM": "p-ferreira",
+            "CF": "p-aoki"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 65,
+          "out": "p-hayashi",
+          "in": "p-endo"
+        },
+        {
+          "minute": 71,
+          "out": "p-inoue",
+          "in": "p-hara"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-29",
+      "team_id": "sample-united",
+      "competition_id": "sample-league-2026",
+      "season": "2026",
+      "round_label": "第36節",
+      "match_date": "2026-11-29",
+      "venue": "H",
+      "opponent_name": "桜台SC",
+      "manager_id": "mgr-benavides",
+      "goals_for": 1,
+      "goals_against": 0,
+      "shapes": {
+        "base": {
+          "formation": "4-2-3-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-kondo",
+            "RB": "p-nakano",
+            "LDM": "p-yamada",
+            "RDM": "p-matsumoto",
+            "LAM": "p-kimura",
+            "AM": "p-ferreira",
+            "RAM": "p-inoue",
+            "CF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-hayashi",
+            "CB": "p-mori",
+            "RCB": "p-kondo",
+            "LCM": "p-yamada",
+            "RCM": "p-nakano",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-matsumoto",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-kondo",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LCM": "p-yamada",
+            "RCM": "p-matsumoto",
+            "RM": "p-inoue",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 62,
+          "out": "p-kimura",
+          "in": "p-shimizu"
+        },
+        {
+          "minute": 68,
+          "out": "p-matsumoto",
+          "in": "p-fujita"
+        },
+        {
+          "minute": 68,
+          "out": "p-mendes",
+          "in": "p-aoki"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-30",
+      "team_id": "sample-united",
+      "competition_id": "acle-2026-27",
+      "season": "2026-27",
+      "round_label": "リーグステージ MD6",
+      "match_date": "2026-12-02",
+      "venue": "A",
+      "opponent_name": "ガルフ・スターズ",
+      "manager_id": "mgr-benavides",
+      "goals_for": 1,
+      "goals_against": 1,
+      "shapes": {
+        "base": {
+          "formation": "4-2-3-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LDM": "p-yamada",
+            "RDM": "p-park",
+            "LAM": "p-kimura",
+            "AM": "p-ferreira",
+            "RAM": "p-inoue",
+            "CF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-hayashi",
+            "CB": "p-mori",
+            "RCB": "p-silva",
+            "LCM": "p-yamada",
+            "RCM": "p-nakano",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-hayashi",
+            "LCB": "p-mori",
+            "RCB": "p-silva",
+            "RB": "p-nakano",
+            "LM": "p-kimura",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 50,
+          "out": "p-park",
+          "in": "p-fujita"
+        },
+        {
+          "minute": 57,
+          "out": "p-ferreira",
+          "in": "p-okada"
+        },
+        {
+          "minute": 61,
+          "out": "p-mendes",
+          "in": "p-aoki"
+        },
+        {
+          "minute": 72,
+          "out": "p-inoue",
+          "in": "p-hara"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-31",
+      "team_id": "sample-united",
+      "competition_id": "sample-league-2026",
+      "season": "2026",
+      "round_label": "第37節",
+      "match_date": "2026-12-06",
+      "venue": "H",
+      "opponent_name": "中央SC",
+      "manager_id": "mgr-benavides",
+      "goals_for": 0,
+      "goals_against": 2,
+      "shapes": {
+        "base": {
+          "formation": "4-2-3-1",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-endo",
+            "LCB": "p-kondo",
+            "RCB": "p-silva",
+            "RB": "p-saito",
+            "LDM": "p-yamada",
+            "RDM": "p-park",
+            "LAM": "p-kimura",
+            "AM": "p-ferreira",
+            "RAM": "p-inoue",
+            "CF": "p-mendes"
+          }
+        },
+        "in_possession": {
+          "formation": "3-2-5",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LCB": "p-endo",
+            "CB": "p-kondo",
+            "RCB": "p-silva",
+            "LCM": "p-yamada",
+            "RCM": "p-saito",
+            "LW": "p-kimura",
+            "LIH": "p-ferreira",
+            "CF": "p-mendes",
+            "RIH": "p-park",
+            "RW": "p-inoue"
+          }
+        },
+        "out_of_possession": {
+          "formation": "4-4-2",
+          "positions": {
+            "GK": "p-takeuchi",
+            "LB": "p-endo",
+            "LCB": "p-kondo",
+            "RCB": "p-silva",
+            "RB": "p-saito",
+            "LM": "p-kimura",
+            "LCM": "p-yamada",
+            "RCM": "p-park",
+            "RM": "p-inoue",
+            "LCF": "p-ferreira",
+            "RCF": "p-mendes"
+          }
+        }
+      },
+      "substitutions": [
+        {
+          "minute": 66,
+          "out": "p-kimura",
+          "in": "p-shimizu"
+        },
+        {
+          "minute": 72,
+          "out": "p-mendes",
+          "in": "p-aoki"
+        }
+      ]
+    },
+    {
+      "id": "su-2026-32",
+      "team_id": "sample-united",
+      "competition_id": "sample-league-2026",
+      "season": "2026",
+      "round_label": "第38節",
+      "match_date": "2026-12-12",
+      "venue": "A",
+      "opponent_name": "青葉シティ",
+      "manager_id": "mgr-benavides"
+    }
+  ],
+  "manager_season_records": [
+    {
+      "person_id": "mgr-benavides",
+      "team_id": "sample-united",
+      "season": "2024",
+      "competition_name": "サンプル・プロリーグ",
+      "final_rank": 7,
+      "league_size": 20,
+      "played": 19,
+      "won": 9,
+      "drawn": 4,
+      "lost": 6,
+      "goals_for": 28,
+      "goals_against": 22,
+      "points": 31,
+      "note": "第20節から指揮（途中就任）"
+    },
+    {
+      "person_id": "mgr-benavides",
+      "team_id": "sample-united",
+      "season": "2025",
+      "competition_name": "サンプル・プロリーグ",
+      "final_rank": 2,
+      "league_size": 20,
+      "played": 38,
+      "won": 22,
+      "drawn": 9,
+      "lost": 7,
+      "goals_for": 64,
+      "goals_against": 33,
+      "points": 75,
+      "note": "ACLE 2026/27 出場権獲得"
+    },
+    {
+      "person_id": "mgr-benavides",
+      "team_id": "sample-united",
+      "season": "2026",
+      "competition_name": "サンプル・プロリーグ",
+      "final_rank": 3,
+      "league_size": 20,
+      "played": 37,
+      "won": 20,
+      "drawn": 9,
+      "lost": 8,
+      "goals_for": 61,
+      "goals_against": 37,
+      "points": 69,
+      "note": "第37節終了時点"
+    }
+  ],
+  "team_notes": [
+    {
+      "team_id": "sample-united",
+      "key": "system_summary",
+      "body": "基本は 4-2-3-1。保持時は左SBが最終ラインに残り、右SBが内側に入って 3-2-5 を作る。非保持はトップ下が CF と並ぶ 4-4-2 のミドルブロック。"
+    },
+    {
+      "team_id": "sample-united",
+      "key": "in_possession",
+      "body": "3 バック化した後方から、右のハーフスペースへ入るボランチへの縦パスが起点。両 WG は大外で幅を取り、CF は最終ラインを押し下げる。"
+    },
+    {
+      "team_id": "sample-united",
+      "key": "out_of_possession",
+      "body": "4-4-2 で中央を締め、CB へのパスをスイッチに 2 トップが外へ誘導。リード時は 4-4-1-1 に下げてブロックを低くする。"
+    }
+  ]
+}

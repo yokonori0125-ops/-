@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>対戦相手 基礎情報レポート</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="bar">
+    <h1>対戦相手 基礎情報レポート</h1>
+    <nav><a href="/admin.html">データ管理</a></nav>
+  </header>
+  <main class="layout">
+    <form id="form" class="panel" autocomplete="off">
+      <fieldset>
+        <legend>対象</legend>
+        <label>対戦相手チーム
+          <select id="team" required></select>
+        </label>
+        <label>基準日（この日までの試合で集計）
+          <input type="date" id="asOf" required>
+        </label>
+        <label>システム集計に使う直近の試合数
+          <input type="number" id="window" min="1" max="60" value="10" required>
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend>表紙</legend>
+        <label>対戦する試合
+          <input type="text" id="matchLabel" placeholder="例：ACLE ラウンド16 第1戦" maxlength="60">
+        </label>
+        <label>試合日
+          <input type="date" id="matchDate">
+        </label>
+        <label>作成者
+          <input type="text" id="author" placeholder="例：分析担当" maxlength="40">
+        </label>
+        <label>取扱区分
+          <input type="text" id="classification" value="社内限り" maxlength="20">
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend>出力する項目</legend>
+        <label class="check"><input type="checkbox" id="sec-recentAcle" checked> ① 直近5試合（1.1 ACLE のみ）</label>
+        <label class="check"><input type="checkbox" id="sec-recentAll" checked> ① 直近5試合（1.2 リーグ戦・国内カップ戦を含む）</label>
+        <label class="check"><input type="checkbox" id="sec-manager" checked> ② 監督情報</label>
+        <label class="check"><input type="checkbox" id="sec-system" checked> ③ 基本システム</label>
+        <label class="check"><input type="checkbox" id="sec-appendix"> 付録：コーチングスタッフ・選手一覧</label>
+      </fieldset>
+      <fieldset>
+        <legend>文章（データ基盤の内容を編集して出力できます）</legend>
+        <label>監督の性格・人物像
+          <textarea id="note-personality" rows="3"></textarea>
+        </label>
+        <label>システムの概要（3-1）
+          <textarea id="note-system_summary" rows="3"></textarea>
+        </label>
+        <label>保持時のメモ（3-2）
+          <textarea id="note-in_possession" rows="3"></textarea>
+        </label>
+        <label>非保持時のメモ（3-3）
+          <textarea id="note-out_of_possession" rows="3"></textarea>
+        </label>
+      </fieldset>
+      <div class="actions">
+        <button type="button" id="btn-pptx" class="primary">PPTX を出力</button>
+        <button type="button" id="btn-pdf" class="primary">PDF を出力</button>
+      </div>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+    </form>
+    <section class="preview-wrap" aria-label="プレビュー">
+      <div class="preview-head">
+        <h2>プレビュー</h2>
+        <span id="slide-count"></span>
+      </div>
+      <div id="preview" class="preview"></div>
+    </section>
+  </main>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
