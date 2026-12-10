@@ -40,7 +40,15 @@ const fail = (lines) => {
 
 // 1. Firestore
 const fsdb = await api(`https://firestore.googleapis.com/v1/projects/${project}/databases/(default)`, { allow404: true }).catch((e) => fail([e.message]));
-if (!fsdb) fail(['Firestore のデータベースがありません。Firebase コンソール → Firestore Database → データベースを作成（本番環境モード、場所 asia-northeast1 推奨）してから再実行してください。']);
+if (!fsdb) {
+  const others = ((await api(`https://firestore.googleapis.com/v1/projects/${project}/databases`).catch(() => null))?.databases || [])
+    .map((d) => `${d.name.split('/').pop()}（${d.locationId}、${d.type}）`);
+  fail([
+    `プロジェクト ${project} に Firestore のデータベース (default) がありません。`,
+    others.length ? `このプロジェクトにあるデータベース: ${others.join(' / ')}。このアプリは ID が (default) のデータベースを使います。` : 'このプロジェクトには Firestore のデータベースが 1 つもありません。',
+    'Firebase コンソール → Firestore Database → データベースを作成（データベース ID は (default) のまま、本番環境モード、場所 asia-northeast1 推奨）してから再実行してください。',
+  ]);
+}
 console.log(`Firestore: ${fsdb.locationId} (${fsdb.type})`);
 
 // 2. Google ログイン

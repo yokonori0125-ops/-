@@ -34,8 +34,11 @@ if (problems.length) {
 }
 
 const env = { ...process.env, GOOGLE_APPLICATION_CREDENTIALS: resolve(key), ADMIN_EMAIL: admin };
-const node = (script, scriptArgs = [], extraEnv = {}) =>
-  execFileSync(process.execPath, [resolve(root, script), ...scriptArgs], { cwd: root, env: { ...env, ...extraEnv }, stdio: 'inherit' });
+const stop = () => { console.error('\n中止しました（原因は上の ::error:: またはエラーの行を参照）。'); process.exit(1); };
+const run = (file, fileArgs, extraEnv = {}) => {
+  try { execFileSync(process.execPath, [file, ...fileArgs], { cwd: root, env: { ...env, ...extraEnv }, stdio: 'inherit' }); return true; } catch { return false; }
+};
+const node = (script, scriptArgs = [], extraEnv = {}) => { if (!run(resolve(root, script), scriptArgs, extraEnv)) stop(); };
 
 console.log('\n== 1/4 Firebase の確認と設定');
 node('scripts/prepare-firebase.mjs', ['--project', project, '--out', 'build/web-config.json', '--site-out', 'build/site.json']);
@@ -49,16 +52,18 @@ if (maps.length) { console.error(`エラー: 本番ビルドにソースマッ�
 console.log(`\n== 3/4 デプロイ（公開先 ${site.url}）`);
 const cfgPath = resolve(root, 'firebase.json');
 const original = readFileSync(cfgPath, 'utf8');
+let deployed = true;
 const cmd = ['deploy', '--only', 'firestore:rules,firestore:indexes,hosting', '--project', project, '--non-interactive'];
 try {
   const cfg = JSON.parse(original);
   cfg.hosting.site = site.siteId;
   writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
   if (dryRun) console.log(`（--dry-run のため実行しません）firebase ${cmd.join(' ')}  site=${site.siteId}`);
-  else execFileSync(process.execPath, [resolve(root, 'node_modules/firebase-tools/lib/bin/firebase.js'), ...cmd], { cwd: root, env, stdio: 'inherit' });
+  else deployed = run(resolve(root, 'node_modules/firebase-tools/lib/bin/firebase.js'), cmd);
 } finally {
   writeFileSync(cfgPath, original);
 }
+if (!deployed) stop();
 
 console.log(`\n== 4/4 完了\n公開先: ${site.url}\n管理画面: ${site.url.replace(/\/$/, '')}/admin.html（オーナーのアカウントでログイン）`);
 if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, `公開先: ${site.url}\n`, { flag: 'a' });
