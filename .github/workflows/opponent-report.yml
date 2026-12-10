@@ -67,6 +67,7 @@ jobs:
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.OPPONENT_FIREBASE_SERVICE_ACCOUNT }}
       FIREBASE_PROJECT_ID: ${{ secrets.OPPONENT_FIREBASE_PROJECT_ID }}
       ADMIN_EMAIL: ${{ secrets.OPPONENT_ADMIN_EMAIL || secrets.ALLOWED_EMAIL }}
+      MATCH_LENS_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
     steps:
       - uses: actions/checkout@v4
       - name: Check secrets
@@ -77,6 +78,11 @@ jobs:
           [ -z "$ADMIN_EMAIL" ] && missing="$missing OPPONENT_ADMIN_EMAIL(or ALLOWED_EMAIL)"
           if [ -n "$missing" ]; then
             echo "::error::シークレットが未登録です:$missing（opponent-report/README.md の「公開の手順」）"
+            exit 1
+          fi
+          # Match Lens と同じプロジェクトだと、ルールと Hosting を上書きしてしまうので止める
+          if [ -n "$MATCH_LENS_PROJECT_ID" ] && [ "${FIREBASE_PROJECT_ID,,}" = "${MATCH_LENS_PROJECT_ID,,}" ]; then
+            echo "::error::OPPONENT_FIREBASE_PROJECT_ID が Match Lens（FIREBASE_PROJECT_ID）と同じです。別の Firebase プロジェクトを指定してください（ルールと画面を上書きしてしまうため）。"
             exit 1
           fi
       - uses: actions/setup-node@v4
