@@ -46,6 +46,23 @@ async function signIn(page, url, email) {
   assert.match((await fetch(`${BASE}js/${chunk}`)).headers.get('cache-control') || '', /immutable/);
 }
 
+// 他のサイトへの埋め込み：ヘッダーが付かない GitHub Pages を想定し、ヘッダーを外しても画面側で拒否すること
+{
+  const page = await newPage();
+  await page.route(`${BASE}**`, async (route) => {
+    const res = await route.fetch();
+    const headers = { ...res.headers() };
+    delete headers['x-frame-options'];
+    delete headers['content-security-policy'];
+    await route.fulfill({ response: res, headers });
+  });
+  await page.setContent(`<iframe id="f" src="${BASE}" style="width:800px;height:400px"></iframe>`);
+  const frame = await (await page.waitForSelector('#f')).contentFrame();
+  await frame.waitForFunction(() => document.body?.textContent.includes('埋め込んで使うことはできません'));
+  assert.equal(await frame.$('#btn-signin:not([hidden])'), null);
+  await page.context().close();
+}
+
 // 未ログイン：ログイン画面だけが出る
 {
   const page = await newPage();

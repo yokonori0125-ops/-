@@ -1,12 +1,13 @@
 // デプロイ前に Firebase プロジェクトを確認・設定し、Web アプリの設定（公開情報）を出力する。
 // GitHub Actions からサービスアカウント（GOOGLE_APPLICATION_CREDENTIALS）で実行する。
 //
-//   node scripts/prepare-firebase.mjs --project <ID> --out build/web-config.json --site-out build/site.json
+//   GitHub Pages に置く場合:   --project <ID> --out build/web-config.json --domain <owner>.github.io
+//   Firebase Hosting の場合:   --project <ID> --out build/web-config.json --site-out build/site.json
 //
 // 1. Firestore のデータベースがあるか確認する
 // 2. Authentication で Google ログインが有効か確認する
-// 3. Hosting のサイトを確認する（なければプロジェクト ID と同じ名前で作る）
-// 4. ログインを許可するドメインに、サイトのドメインがあるか確認する（なければ追加）
+// 3. （--site-out のとき）Hosting のサイトを確認する（なければプロジェクト ID と同じ名前で作る）
+// 4. ログインを許可するドメインに、画面のドメイン（--domain、Hosting のサイト）があるか確認する（なければ追加）
 // 5. Web アプリがなければ作り、その設定（apiKey など）を書き出す
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -17,8 +18,9 @@ const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : nu
 const project = opt('--project');
 const out = opt('--out');
 const siteOut = opt('--site-out');
-if (!project || !out || !siteOut) {
-  console.error('使い方: node scripts/prepare-firebase.mjs --project <ID> --out <file> --site-out <file>');
+const domain = (opt('--domain') || '').toLowerCase();
+if (!project || !out || (!siteOut && !domain)) {
+  console.error('使い方: node scripts/prepare-firebase.mjs --project <ID> --out <file> (--domain <host> | --site-out <file>)');
   process.exit(2);
 }
 
@@ -56,23 +58,28 @@ const idp = await api(`https://identitytoolkit.googleapis.com/admin/v2/projects/
 if (!idp?.enabled) fail(['Google ログインが有効になっていません。Firebase コンソール → Authentication → ログイン方法 → Google を有効にしてから再実行してください。']);
 console.log('Authentication: Google ログイン有効');
 
-// 3. Hosting のサイト
-const HOSTING = `https://firebasehosting.googleapis.com/v1beta1/projects/${project}/sites`;
-const sites = (await api(HOSTING).catch((e) => fail([e.message]))).sites || [];
-let site = sites.find((x) => x.type === 'DEFAULT_SITE') || sites[0];
-if (!site) {
-  site = await api(`${HOSTING}?siteId=${encodeURIComponent(project)}`, { method: 'POST', body: {} })
-    .catch((e) => fail([`Hosting のサイトを作れませんでした（${e.message}）。Firebase コンソール → Hosting →「始める」でサイトを作ってから再実行してください。`]));
-  console.log(`Hosting のサイトを作成しました: ${site.name}`);
+// 3. Hosting のサイト（Firebase Hosting に置く場合だけ）
+let siteId = null;
+let siteUrl = null;
+if (siteOut) {
+  const HOSTING = `https://firebasehosting.googleapis.com/v1beta1/projects/${project}/sites`;
+  const sites = (await api(HOSTING).catch((e) => fail([e.message]))).sites || [];
+  let site = sites.find((x) => x.type === 'DEFAULT_SITE') || sites[0];
+  if (!site) {
+    site = await api(`${HOSTING}?siteId=${encodeURIComponent(project)}`, { method: 'POST', body: {} })
+      .catch((e) => fail([`Hosting のサイトを作れませんでした（${e.message}）。Firebase コンソール → Hosting →「始める」でサイトを作ってから再実行してください。`]));
+    console.log(`Hosting のサイトを作成しました: ${site.name}`);
+  }
+  siteId = site.name.split('/').pop();
+  siteUrl = site.defaultUrl || `https://${siteId}.web.app`;
+  console.log(`Hosting: ${siteUrl}`);
 }
-const siteId = site.name.split('/').pop();
-const siteUrl = site.defaultUrl || `https://${siteId}.web.app`;
-console.log(`Hosting: ${siteUrl}`);
 
 // 4. ログインを許可するドメイン
 const authCfg = await api(`https://identitytoolkit.googleapis.com/admin/v2/projects/${project}/config`);
 const domains = authCfg.authorizedDomains || [];
-const need = [`${siteId}.web.app`, `${siteId}.firebaseapp.com`].filter((d) => !domains.includes(d));
+const wanted = [...(domain ? [domain] : []), ...(siteId ? [`${siteId}.web.app`, `${siteId}.firebaseapp.com`] : [])];
+const need = [...new Set(wanted)].filter((d) => !domains.includes(d));
 if (need.length) {
   await api(`https://identitytoolkit.googleapis.com/admin/v2/projects/${project}/config?updateMask=authorizedDomains`, { method: 'PATCH', body: { authorizedDomains: [...domains, ...need] } });
   console.log(`ログインを許可するドメインに追加しました: ${need.join(', ')}`);
@@ -95,7 +102,7 @@ if (!app) {
 }
 const cfg = await api(`https://firebase.googleapis.com/v1beta1/projects/${project}/webApps/${app.appId}/config`);
 const web = { apiKey: cfg.apiKey, authDomain: cfg.authDomain || `${project}.firebaseapp.com`, projectId: cfg.projectId, appId: cfg.appId, messagingSenderId: cfg.messagingSenderId };
-for (const f of [out, siteOut]) mkdirSync(dirname(resolve(f)), { recursive: true });
+for (const f of [out, siteOut].filter(Boolean)) mkdirSync(dirname(resolve(f)), { recursive: true });
 writeFileSync(out, JSON.stringify(web));
-writeFileSync(siteOut, JSON.stringify({ siteId, url: siteUrl }));
+if (siteOut) writeFileSync(siteOut, JSON.stringify({ siteId, url: siteUrl }));
 console.log(`Web アプリの設定を ${out} に書き出しました（appId ${web.appId}）`);

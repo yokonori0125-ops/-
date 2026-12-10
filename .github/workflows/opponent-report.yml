@@ -1,4 +1,4 @@
-name: Opponent report — test and deploy (Firebase Hosting + Firestore)
+name: Opponent report — test and deploy (GitHub Pages + Firebase)
 
 on:
   push:
@@ -57,12 +57,17 @@ jobs:
           if-no-files-found: ignore
 
   deploy:
-    name: Deploy (Firestore rules + Firebase Hosting)
+    name: Deploy (Firestore rules + GitHub Pages)
     needs: test
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
     env:
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.OPPONENT_FIREBASE_SERVICE_ACCOUNT }}
       FIREBASE_PROJECT_ID: ${{ secrets.OPPONENT_FIREBASE_PROJECT_ID }}
@@ -91,11 +96,17 @@ jobs:
           cache: npm
           cache-dependency-path: opponent-report/package-lock.json
       - run: npm ci
-      - name: Deploy (check Firebase, build, then deploy Firestore rules and Hosting)
+      - name: Check Firebase, authorize the Pages domain, build, deploy Firestore rules
         run: |
           umask 077
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
-          node scripts/deploy.mjs --project "$FIREBASE_PROJECT_ID" --key "$RUNNER_TEMP/sa.json" --admin "$ADMIN_EMAIL"
+          node scripts/deploy.mjs --target pages --project "$FIREBASE_PROJECT_ID" --key "$RUNNER_TEMP/sa.json" --admin "$ADMIN_EMAIL"
       - name: Remove service account key
         if: always()
         run: rm -f "$RUNNER_TEMP/sa.json"
+      - id: pages
+        uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: opponent-report/public
+      - uses: actions/deploy-pages@v4

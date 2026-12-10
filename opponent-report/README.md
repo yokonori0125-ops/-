@@ -2,7 +2,7 @@
 
 対戦するプロサッカーチームの基礎情報（直近の戦績・監督情報・基本システム）を、画面で条件を入れて PPTX / PDF に出力する Web アプリです。
 
-- 画面：Firebase Hosting（`https://<プロジェクト ID>.web.app/`）
+- 画面：GitHub Pages（`https://yokonori0125-ops.github.io/-/`）。Firebase Hosting にも切り替えられます（後述）
 - データ基盤：Google Cloud（Firebase）— Authentication（Google ログイン）と Firestore（データ・顔写真・ロゴ）
 - データ項目の一覧と算出の定義：[docs/data-spec.md](docs/data-spec.md)
 - 同梱のデモデータ（`data/demo.json`）は架空のチーム・人物です。
@@ -10,7 +10,7 @@
 ## 構成
 
 ```
-ブラウザ（Firebase Hosting の静的な画面）
+ブラウザ（GitHub Pages の静的な画面）
    │ Google でログイン（Firebase Authentication）
    ▼
 Firestore（Google Cloud）……セキュリティルールで「登録メンバーだけ読める・管理者だけ書ける」
@@ -22,7 +22,7 @@ Firestore（Google Cloud）……セキュリティルールで「登録メン�
 ```
 
 - サーバーはありません。集計（`src/shared/report.js`）と資料の作成はブラウザの中で行い、資料はどこにも保存しません。
-- 画面のファイル（Firebase Hosting）は URL を知っていればだれでも取得できますが、データは含みません（本番ではソースマップも載せません）。データは Firestore にだけあり、ルール（`firestore.rules`）で守ります。
+- 画面のファイル（GitHub Pages）はだれでも取得できますが、データは含みません（本番ではソースマップも載せません）。他のサイトに埋め込まれた場合は、画面側で動作を止めます（GitHub Pages では埋め込み禁止のヘッダーを付けられないため）。データは Firestore にだけあり、ルール（`firestore.rules`）で守ります。
 - 1 つの配置データ（`src/client/slides.js`）を、プレビュー（HTML）、PPTX（pptxgenjs。文字と表は編集できる形）、PDF（pdf-lib。フォントは使う文字だけ埋め込み）の 3 通りに描くので、見た目がそろいます。
 
 ## 権限
@@ -43,7 +43,7 @@ Match Lens とは別の Firebase プロジェクトを使います（同じプ�
 1. **Firebase プロジェクトを作る**：[Firebase コンソール](https://console.firebase.google.com/) →「プロジェクトを追加」（例：`opponent-report`）。無料の Spark プランで動きます。
 2. **Google ログインを有効にする**：Authentication → 始める → ログイン方法 → Google → 有効にする → 保存。
 3. **Firestore を作る**：Firestore Database → データベースを作成 → 本番環境モード、ロケーション `asia-northeast1`（東京）。
-4. **デプロイ用のサービスアカウント鍵を作る**：[Google Cloud コンソールの IAM](https://console.cloud.google.com/iam-admin/serviceaccounts)（上部でこのプロジェクトを選ぶ）でサービスアカウントを作り、ロール **Firebase 管理者**（`roles/firebase.admin`）を付けて、「鍵」→「鍵を追加」→ JSON を発行する。ルールと画面の公開、Hosting のサイト・ログイン許可ドメイン・Web アプリの設定に使います。
+4. **デプロイ用のサービスアカウント鍵を作る**：[Google Cloud コンソールの IAM](https://console.cloud.google.com/iam-admin/serviceaccounts)（上部でこのプロジェクトを選ぶ）でサービスアカウントを作り、ロール **Firebase 管理者**（`roles/firebase.admin`）を付けて、「鍵」→「鍵を追加」→ JSON を発行する。ルールの反映、ログイン許可ドメインの追加、Web アプリの設定に使います。
 5. **GitHub のシークレットを登録する**：リポジトリ → Settings → Secrets and variables → Actions → New repository secret
 
    | 名前 | 値 |
@@ -52,27 +52,27 @@ Match Lens とは別の Firebase プロジェクトを使います（同じプ�
    | `OPPONENT_FIREBASE_PROJECT_ID` | プロジェクト ID（コンソールの「プロジェクトの設定」に表示） |
    | `OPPONENT_ADMIN_EMAIL` | オーナーの Google アカウント（省略すると Match Lens 用の `ALLOWED_EMAIL` を使う） |
 
-6. **main に反映する**：この変更を main にマージすると、GitHub Actions（`.github/workflows/opponent-report.yml`）が次を行います。
-   - テスト（単体・セキュリティルール・Hosting エミュレーター上の画面操作で PPTX / PDF を出力）
-   - Firebase の確認と設定：Firestore と Google ログインが有効か確認し、Hosting のサイトを確認（なければ作成）し、サイトのドメインをログインの許可ドメインに追加し、Web アプリの設定を取得（なければ作成）
-   - Firestore のルールの反映、Firebase Hosting への公開（公開先の URL は Actions の実行結果の Summary に表示）
-7. **ログインしてデータを入れる**：`https://<プロジェクト ID>.web.app/admin.html` をオーナーのアカウントで開き、JSON を投入し、写真を登録し、使う人をメンバーに追加します。
+6. **GitHub Pages を有効にする**：リポジトリ → Settings → Pages → Build and deployment の Source を **GitHub Actions** にする（リポジトリは公開のまま。非公開のリポジトリから Pages を使うには GitHub Pro 以上が必要）。
+7. **main に反映する**：この変更を main にマージすると、GitHub Actions（`.github/workflows/opponent-report.yml`）が次を行います。
+   - テスト（単体・セキュリティルール・画面操作で PPTX / PDF を出力）
+   - Firebase の確認と設定：Firestore と Google ログインが有効か確認し、`<ユーザー名>.github.io` をログインの許可ドメインに追加し、Web アプリの設定を取得（なければ作成）
+   - Firestore のルールの反映、GitHub Pages への公開
+8. **ログインしてデータを入れる**：`https://<ユーザー名>.github.io/<リポジトリ名>/admin.html` をオーナーのアカウントで開き、JSON を投入し、写真を登録し、使う人をメンバーに追加します。
 
 以降は main にマージするたびに自動でテストと公開が行われます。
 
-### パソコンから直接デプロイする（GitHub を使えないとき）
+### パソコンからの操作（`scripts/deploy.mjs`）
 
-手順 1〜4 が済んでいれば、GitHub にログインしなくても公開できます（5〜6 は不要）。必要なものは Node.js 22 以上と、手順 4 の JSON キーです。
-
-1. コードを取得する。git があれば `git clone -b <ブランチ名> https://github.com/yokonori0125-ops/-.git`、なければ GitHub のブランチの ZIP（`https://github.com/yokonori0125-ops/-/archive/refs/heads/<ブランチ名>.zip`）をダウンロードして展開する。リポジトリが公開設定ならログインは不要です。
-2. 中の `opponent-report` フォルダで次を実行する（Windows・Mac 共通）。
+GitHub Actions と同じスクリプトを、パソコンからも実行できます。必要なものは Node.js 22 以上と、手順 4 の JSON キーです。
 
 ```bash
 npm ci
-npm run deploy -- --project <プロジェクトID> --key <JSON キーのパス> --admin <オーナーのメール>
+npm run deploy -- --project プロジェクトID --key JSONキーの場所 --admin オーナーのメール --pages-domain yokonori0125-ops.github.io --dry-run
 ```
 
-Firebase の確認と設定、ビルド、ルールと画面の公開をまとめて行い、最後に公開先の URL を表示します。`--dry-run` を付けると、デプロイの手前（確認とビルド）までで止まります。GitHub Actions も同じ `scripts/deploy.mjs` を使っています。
+- 既定（`--target pages`）は、Firebase の確認と設定（GitHub Pages のドメインを許可ドメインに追加）、ビルド、Firestore のルールの反映までを行います。画面の GitHub Pages への公開は GitHub Actions だけが行えます。
+- `--dry-run` を付けると、ルールの反映の手前で止まります。
+- `--target hosting` にすると、GitHub を使わずに Firebase Hosting（`https://<プロジェクト ID>.web.app/`）へ画面とルールをまとめて公開します（GitHub にログインできないときの代替）。
 
 ## データの投入
 
@@ -142,7 +142,7 @@ npm run seed:emulator
 
 ```bash
 npm test                   # 集計・取り込み・フォーメーションの単体テスト
-npm run test:all           # 単体＋セキュリティルール＋画面操作で PPTX・PDF を出力（エミュレーターを自動で起動。Hosting のヘッダー設定も確認）
+npm run test:all           # 単体＋セキュリティルール＋画面操作で PPTX・PDF を出力（エミュレーターを自動で起動。他サイトへの埋め込みの拒否も確認）
 ```
 
 ## 補足
@@ -150,5 +150,5 @@ npm run test:all           # 単体＋セキュリティルール＋画面操作
 - フォントは BIZ UDPゴシック（SIL Open Font License 1.1、ビルド時に取得して SHA-256 を照合）。PDF には使う文字だけを HarfBuzz で絞って埋め込みます。PPTX はフォント名で指定するので、Windows 10 以降は標準で同じ見た目になります。Mac などで入っていない場合は [Google Fonts](https://fonts.google.com/specimen/BIZ+UDPGothic) から入れると崩れません。
 - 費用：Firestore の無料枠（1 日 5 万読み取り・2 万書き込み）で、1 回のレポート作成はおよそ 60〜100 読み取りです。
 - 顔写真・ロゴは、利用範囲（肖像権・著作権）を確認したうえで登録してください。
-- Hosting には、フレーム埋め込みの禁止・MIME 推測の禁止・検索エンジン除外などのセキュリティヘッダーを付けています（`firebase.json`）。
-- 実際のデータや写真はリポジトリに入れないでください（Firestore にだけ入れる）。ソースコードも見せたくない場合は、リポジトリを非公開にできます（Settings → General → Change visibility。Firebase Hosting は非公開でも無料で動きます）。
+- GitHub Pages では独自のヘッダーを付けられないため、検索エンジン除外は各ページの `<meta name="robots">`、埋め込みの拒否は画面側の処理で行います。Firebase Hosting に切り替えた場合は、`firebase.json` のセキュリティヘッダーも付きます。
+- 実際のデータや写真はリポジトリに入れないでください（Firestore にだけ入れる）。GitHub Pages を無料で使うにはリポジトリを公開のままにする必要があります（ソースコードも見せたくない場合は、GitHub Pro にするか、Firebase Hosting に切り替えてリポジトリを非公開にする）。

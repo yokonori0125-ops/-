@@ -8,6 +8,11 @@ const $ = (id) => document.getElementById(id);
  * @param {{ requireAdmin?: boolean, onReady: Function }} opts
  */
 export async function startSession({ requireAdmin = false, onReady }) {
+  // 他のサイトの中（iframe）に埋め込まれたら動かない（GitHub Pages では埋め込み禁止のヘッダーを付けられないため）
+  if (window.top !== window.self) {
+    document.body.textContent = 'このページは他のサイトに埋め込んで使うことはできません。';
+    return;
+  }
   const gate = $('gate');
   const main = $('main');
   const msg = $('gate-msg');
