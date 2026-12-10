@@ -1,17 +1,16 @@
 {
   "name": "opponent-report",
-  "description": "対戦相手の基礎情報を PPTX / PDF で出力する Web アプリ（GitHub Pages + Firebase / Google Cloud）",
+  "description": "対戦相手の基礎情報を PPTX / PDF で出力する Web アプリ（Firebase Hosting + Firestore / Google Cloud）",
   "scripts": {
     "fonts": "node scripts/fetch-fonts.mjs",
     "build": "node scripts/build.mjs",
     "build:emulator": "node scripts/build.mjs --emulator",
     "demo:data": "node scripts/gen-demo.mjs",
     "demo:images": "python3 scripts/gen-demo-images.py",
-    "emulators": "firebase emulators:start --only auth,firestore --project demo-opponent-report",
+    "emulators": "firebase emulators:start --only auth,firestore,hosting --project demo-opponent-report",
     "seed:emulator": "FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 node scripts/seed-firestore.mjs --project demo-opponent-report data/demo.json --images data/demo-images",
-    "serve": "node scripts/serve.mjs",
     "test": "node --test tests/unit.test.mjs",
-    "test:all": "npm test && npm run build:emulator && firebase emulators:exec --only auth,firestore --project demo-opponent-report \"node tests/run-e2e.mjs\""
+    "test:all": "npm test && npm run build:emulator && firebase emulators:exec --only auth,firestore,hosting --project demo-opponent-report \"node tests/run-e2e.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.2",

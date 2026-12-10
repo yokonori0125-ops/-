@@ -1,6 +1,6 @@
 // ブラウザで画面を操作し、ログイン・権限・データ投入・PPTX/PDF 出力を確かめる。
-// 事前に、Firebase エミュレーター（auth・firestore）と `node scripts/serve.mjs` を起動し、
-// `node scripts/build.mjs --emulator` でビルドしておく（npm run test:e2e:all がまとめて行う）。
+// 事前に `node scripts/build.mjs --emulator` でビルドし、Firebase エミュレーター（auth・firestore・hosting）を
+// 起動しておく（npm run test:all がまとめて行う）。
 //   node tests/e2e.mjs [出力先フォルダ]
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -12,7 +12,7 @@ import { PDFDocument } from 'pdf-lib';
 // playwright はプロジェクトの依存に含めない（環境に入っているものを使う）
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const BASE = process.env.E2E_BASE || 'http://127.0.0.1:5173/-/';
+const BASE = process.env.E2E_BASE || 'http://127.0.0.1:5002/';
 const root = resolve(new URL('..', import.meta.url).pathname);
 const outDir = resolve(process.argv[2] || 'e2e-output');
 mkdirSync(outDir, { recursive: true });
@@ -30,6 +30,20 @@ async function signIn(page, url, email) {
   await page.goto(url);
   await page.waitForFunction(() => typeof window.__testSignIn === 'function');
   await page.evaluate((e) => window.__testSignIn(e), email);
+}
+
+// Hosting の設定：セキュリティヘッダーとキャッシュ（ソースマップを載せないことはデプロイ時に確認する）
+{
+  const top = await fetch(BASE);
+  assert.equal(top.status, 200);
+  assert.equal(top.headers.get('x-frame-options'), 'DENY');
+  assert.equal(top.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(top.headers.get('content-security-policy') || '', /frame-ancestors 'none'/);
+  assert.equal(top.headers.get('cache-control'), 'no-cache');
+  assert.equal((await fetch(`${BASE}js/app.js`)).headers.get('cache-control'), 'no-cache');
+  const chunk = readFileSync(resolve(root, 'public/js/app.js'), 'utf8').match(/\.\/(chunk-[A-Z0-9]+\.js)/)?.[1];
+  assert.ok(chunk, 'app.js が参照する chunk が見つからない');
+  assert.match((await fetch(`${BASE}js/${chunk}`)).headers.get('cache-control') || '', /immutable/);
 }
 
 // 未ログイン：ログイン画面だけが出る

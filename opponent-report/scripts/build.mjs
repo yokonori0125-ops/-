@@ -1,11 +1,11 @@
-// 画面（public/）を組み立てる。GitHub Pages にはこの public/ をそのまま載せる。
+// 画面（public/）を組み立てる。Firebase Hosting にはこの public/ をそのまま載せる（*.map は載せない）。
 //
 //   node scripts/build.mjs                 FIREBASE_WEB_CONFIG（JSON）から public/config.json を作る
 //   node scripts/build.mjs --emulator      ローカルのエミュレーター用の config.json を作る
 //
 // あわせて Firestore のルール build/firestore.rules を作る（ADMIN_EMAIL を埋め込む）。
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -15,13 +15,14 @@ const emulator = process.argv.includes('--emulator');
 
 execFileSync(process.execPath, [resolve(root, 'scripts/fetch-fonts.mjs')], { stdio: 'inherit' });
 
+rmSync(resolve(root, 'public/js'), { recursive: true, force: true }); // 古い chunk・ソースマップを残さない
 await build({
   entryPoints: [resolve(root, 'src/client/app.js'), resolve(root, 'src/client/admin.js')],
   bundle: true,
   splitting: true,
   format: 'esm',
   minify: true,
-  sourcemap: true,
+  sourcemap: emulator, // 本番ではソースマップを作らない
   target: 'es2022',
   outdir: resolve(root, 'public/js'),
   logLevel: 'warning',

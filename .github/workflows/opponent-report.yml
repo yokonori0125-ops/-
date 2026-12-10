@@ -1,4 +1,4 @@
-name: Opponent report — test and deploy (GitHub Pages + Firebase)
+name: Opponent report — test and deploy (Firebase Hosting + Firestore)
 
 on:
   push:
@@ -57,17 +57,12 @@ jobs:
           if-no-files-found: ignore
 
   deploy:
-    name: Deploy (Firestore rules + GitHub Pages)
+    name: Deploy (Firestore rules + Firebase Hosting)
     needs: test
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.pages.outputs.page_url }}
     env:
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.OPPONENT_FIREBASE_SERVICE_ACCOUNT }}
       FIREBASE_PROJECT_ID: ${{ secrets.OPPONENT_FIREBASE_PROJECT_ID }}
@@ -90,24 +85,22 @@ jobs:
           cache: npm
           cache-dependency-path: opponent-report/package-lock.json
       - run: npm ci
-      - name: Prepare Firebase (check project, authorize Pages domain, get web config)
+      - name: Prepare Firebase (check project and Hosting site, authorize its domains, get web config)
         run: |
+          umask 077
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          owner="${GITHUB_REPOSITORY_OWNER,,}"
-          node scripts/prepare-firebase.mjs --project "$FIREBASE_PROJECT_ID" --domain "$owner.github.io" --out build/web-config.json
+          node scripts/prepare-firebase.mjs --project "$FIREBASE_PROJECT_ID" --out build/web-config.json --site-out build/site.json
       - name: Build (web config and admin email are injected here, not stored in the repo)
-        run: FIREBASE_WEB_CONFIG="$(cat build/web-config.json)" node scripts/build.mjs
-      - name: Deploy Firestore rules and indexes
+        run: |
+          FIREBASE_WEB_CONFIG="$(cat build/web-config.json)" node scripts/build.mjs
+          if ls public/js/*.map >/dev/null 2>&1; then echo "::error::本番ビルドにソースマップが含まれています"; exit 1; fi
+          node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('firebase.json'));c.hosting.site=JSON.parse(fs.readFileSync('build/site.json')).siteId;fs.writeFileSync('firebase.json',JSON.stringify(c,null,2))"
+      - name: Deploy Firestore rules, indexes and Hosting
         run: |
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          npx firebase deploy --only firestore:rules,firestore:indexes --project "$FIREBASE_PROJECT_ID" --non-interactive
+          npx firebase deploy --only firestore:rules,firestore:indexes,hosting --project "$FIREBASE_PROJECT_ID" --non-interactive
+          echo "公開先: $(node -p "require('./build/site.json').url")" >> "$GITHUB_STEP_SUMMARY"
       - name: Remove service account key
         if: always()
         run: rm -f "$RUNNER_TEMP/sa.json"
-      - id: pages
-        uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: opponent-report/public
-      - uses: actions/deploy-pages@v4
