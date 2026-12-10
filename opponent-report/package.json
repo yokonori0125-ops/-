@@ -4,6 +4,7 @@
   "scripts": {
     "fonts": "node scripts/fetch-fonts.mjs",
     "build": "node scripts/build.mjs",
+    "deploy": "node scripts/deploy.mjs",
     "build:emulator": "node scripts/build.mjs --emulator",
     "demo:data": "node scripts/gen-demo.mjs",
     "demo:images": "python3 scripts/gen-demo-images.py",

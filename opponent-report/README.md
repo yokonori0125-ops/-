@@ -60,6 +60,20 @@ Match Lens とは別の Firebase プロジェクトを使います（同じプ�
 
 以降は main にマージするたびに自動でテストと公開が行われます。
 
+### パソコンから直接デプロイする（GitHub を使えないとき）
+
+手順 1〜4 が済んでいれば、GitHub にログインしなくても公開できます（5〜6 は不要）。必要なものは Node.js 22 以上と、手順 4 の JSON キーです。
+
+1. コードを取得する。git があれば `git clone -b <ブランチ名> https://github.com/yokonori0125-ops/-.git`、なければ GitHub のブランチの ZIP（`https://github.com/yokonori0125-ops/-/archive/refs/heads/<ブランチ名>.zip`）をダウンロードして展開する。リポジトリが公開設定ならログインは不要です。
+2. 中の `opponent-report` フォルダで次を実行する（Windows・Mac 共通）。
+
+```bash
+npm ci
+npm run deploy -- --project <プロジェクトID> --key <JSON キーのパス> --admin <オーナーのメール>
+```
+
+Firebase の確認と設定、ビルド、ルールと画面の公開をまとめて行い、最後に公開先の URL を表示します。`--dry-run` を付けると、デプロイの手前（確認とビルド）までで止まります。GitHub Actions も同じ `scripts/deploy.mjs` を使っています。
+
 ## データの投入
 
 ### 管理画面（`admin.html`）
