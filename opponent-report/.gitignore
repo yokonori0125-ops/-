@@ -1,8 +1,10 @@
 node_modules/
-.wrangler/
+build/
 public/js/
 public/fonts/
+public/config.json
 data/demo-images/
+e2e-output/
 *.pptx
 *.pdf
-.dev.vars
+*.log

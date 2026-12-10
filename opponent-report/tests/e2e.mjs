@@ -1,5 +1,6 @@
-// ブラウザで画面を操作し、PPTX と PDF を実際に出力して中身を確かめる。
-// 事前に `npm run dev`（ローカル D1 にデモデータを投入済み）で Worker を起動しておく。
+// ブラウザで画面を操作し、ログイン・権限・データ投入・PPTX/PDF 出力を確かめる。
+// 事前に、Firebase エミュレーター（auth・firestore）と `node scripts/serve.mjs` を起動し、
+// `node scripts/build.mjs --emulator` でビルドしておく（npm run test:e2e:all がまとめて行う）。
 //   node tests/e2e.mjs [出力先フォルダ]
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -11,59 +12,132 @@ import { PDFDocument } from 'pdf-lib';
 // playwright はプロジェクトの依存に含めない（環境に入っているものを使う）
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const BASE = process.env.E2E_BASE || 'http://127.0.0.1:8787';
-const outDir = resolve(process.argv[2] || '.wrangler/e2e');
+const BASE = process.env.E2E_BASE || 'http://127.0.0.1:5173/-/';
+const root = resolve(new URL('..', import.meta.url).pathname);
+const outDir = resolve(process.argv[2] || 'e2e-output');
 mkdirSync(outDir, { recursive: true });
 
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true });
 const errors = [];
-page.on('pageerror', (e) => errors.push(e.message));
-page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-
-await page.goto(`${BASE}/`);
-await page.waitForSelector('.slide-frame');
-await page.fill('#asOf', '2026-12-09');
-await page.dispatchEvent('#asOf', 'change');
-await page.fill('#matchLabel', 'ACLE ラウンド16 第1戦');
-await page.fill('#matchDate', '2027-02-17');
-await page.fill('#author', '分析担当');
-await page.check('#sec-appendix');
-await page.waitForFunction(() => document.querySelector('#status').textContent.includes('サンプル・ユナイテッド'));
-await page.waitForTimeout(600);
-const count = await page.locator('.slide-frame').count();
-console.log(`preview: ${count} slides`);
-assert.ok(count >= 8, 'スライドが足りません');
-assert.equal(await page.inputValue('#note-system_summary') !== '', true, 'メモの初期値が入っていません');
-await page.screenshot({ path: `${outDir}/preview.png`, fullPage: false });
-
-async function exportFile(button, ext) {
-  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.click(button)]);
-  const path = `${outDir}/report.${ext}`;
-  await dl.saveAs(path);
-  assert.match(dl.suggestedFilename(), new RegExp(`_対戦相手レポート_2026-12-09\\.${ext}$`));
-  return path;
+async function newPage() {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/permission|Missing or insufficient/i.test(m.text())) errors.push(m.text()); });
+  return page;
+}
+async function signIn(page, url, email) {
+  await page.goto(url);
+  await page.waitForFunction(() => typeof window.__testSignIn === 'function');
+  await page.evaluate((e) => window.__testSignIn(e), email);
 }
 
-const pptxPath = await exportFile('#btn-pptx', 'pptx');
-const zip = await JSZip.loadAsync(readFileSync(pptxPath));
-const slideFiles = Object.keys(zip.files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f));
-console.log(`pptx: ${slideFiles.length} slides`);
-assert.equal(slideFiles.length, count);
-const s2 = await zip.file('ppt/slides/slide2.xml').async('string');
-assert.ok(s2.includes('直近5試合の戦績'), 'PPTX に見出しがありません');
-assert.ok(s2.includes('<a:tbl>'), 'PPTX の表が編集可能な表になっていません');
+// 未ログイン：ログイン画面だけが出る
+{
+  const page = await newPage();
+  await page.goto(BASE);
+  await page.waitForSelector('#gate:not([hidden]) #btn-signin:not([hidden])');
+  assert.equal(await page.isVisible('#main'), false);
+  await page.context().close();
+}
 
-const pdfPath = await exportFile('#btn-pdf', 'pdf');
-const pdf = await PDFDocument.load(readFileSync(pdfPath));
-console.log(`pdf: ${pdf.getPageCount()} pages`);
-assert.equal(pdf.getPageCount(), count);
+// オーナー：管理画面で投入・写真・メンバー追加
+{
+  const page = await newPage();
+  await signIn(page, `${BASE}admin.html`, 'owner@example.com');
+  await page.waitForSelector('#main:not([hidden])');
+  await page.waitForSelector('#members tr');
+  assert.ok((await page.textContent('#members')).includes('owner@example.com'));
+  await page.setInputFiles('#import-file', resolve(root, 'data/demo.json'));
+  await page.click('#btn-import');
+  await page.waitForFunction(() => /投入しました|誤り|失敗/.test(document.querySelector('#import-log').textContent), null, { timeout: 60_000 });
+  const log = await page.textContent('#import-log');
+  assert.match(log, /投入しました/, log);
+  // 不正な JSON は書き込まずに誤りを出す
+  await page.setInputFiles('#import-file', { name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ teams: [{ id: 'x' }] })) });
+  await page.click('#btn-import');
+  await page.waitForFunction(() => document.querySelector('#import-log').textContent.includes('name_ja は必須'));
+  // 写真の登録（監督）
+  await page.waitForSelector('#people tr');
+  const row = page.locator('#people tr', { hasText: 'mgr-benavides' });
+  await row.locator('input[type=file]').setInputFiles(resolve(root, 'data/demo-images/mgr-benavides.png'));
+  await page.waitForFunction(() => document.querySelector('#people-status').textContent.includes('写真を登録しました'));
+  // メンバー追加
+  await page.fill('#member-email', 'Viewer@Example.com');
+  await page.selectOption('#member-role', 'viewer');
+  await page.click('#btn-add-member');
+  await page.waitForFunction(() => document.querySelector('#members').textContent.includes('viewer@example.com'));
+  await page.fill('#member-email', 'admin2@example.com');
+  await page.selectOption('#member-role', 'admin');
+  await page.click('#btn-add-member');
+  await page.waitForFunction(() => document.querySelector('#members').textContent.includes('admin2@example.com'));
+  await page.context().close();
+}
 
-// API の入力チェック
-const bad = await page.request.get(`${BASE}/api/report?team=../x&asOf=2026-12-09`);
-assert.equal(bad.status(), 400);
-const unauth = await page.request.post(`${BASE}/api/admin/import`, { data: {} });
-assert.equal(unauth.status(), 401);
+// オーナー以外の管理者も一括投入できる（ルールの get() 回数の上限に当たらない）
+{
+  const page = await newPage();
+  await signIn(page, `${BASE}admin.html`, 'admin2@example.com');
+  await page.waitForSelector('#main:not([hidden])');
+  await page.setInputFiles('#import-file', resolve(root, 'data/demo.json'));
+  await page.click('#btn-import');
+  await page.waitForFunction(() => /投入しました|誤り|失敗/.test(document.querySelector('#import-log').textContent), null, { timeout: 60_000 });
+  const log = await page.textContent('#import-log');
+  assert.match(log, /投入しました/, log);
+  await page.context().close();
+}
+
+// 閲覧メンバー：レポートを出力できる。管理画面は使えない
+let count;
+{
+  const page = await newPage();
+  await signIn(page, BASE, 'viewer@example.com');
+  await page.waitForSelector('.slide-frame', { timeout: 60_000 });
+  assert.equal(await page.isVisible('#nav-admin'), false);
+  await page.fill('#asOf', '2026-12-09');
+  await page.dispatchEvent('#asOf', 'change');
+  await page.fill('#matchLabel', 'ACLE ラウンド16 第1戦');
+  await page.fill('#matchDate', '2027-02-17');
+  await page.fill('#author', '分析担当');
+  await page.check('#sec-appendix');
+  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('サンプル・ユナイテッド'));
+  await page.waitForTimeout(800);
+  count = await page.locator('.slide-frame').count();
+  console.log(`preview: ${count} slides`);
+  assert.ok(count >= 8, 'スライドが足りません');
+  assert.notEqual(await page.inputValue('#note-system_summary'), '', 'メモの初期値が入っていません');
+  await page.screenshot({ path: `${outDir}/preview.png` });
+
+  const exportFile = async (button, ext) => {
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.click(button)]);
+    const path = `${outDir}/report.${ext}`;
+    await dl.saveAs(path);
+    assert.match(dl.suggestedFilename(), new RegExp(`_対戦相手レポート_2026-12-09\\.${ext}$`));
+    return path;
+  };
+  const zip = await JSZip.loadAsync(readFileSync(await exportFile('#btn-pptx', 'pptx')));
+  const slideFiles = Object.keys(zip.files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f));
+  console.log(`pptx: ${slideFiles.length} slides`);
+  assert.equal(slideFiles.length, count);
+  const s2 = await zip.file('ppt/slides/slide2.xml').async('string');
+  assert.ok(s2.includes('直近5試合の戦績') && s2.includes('<a:tbl>'));
+  const pdf = await PDFDocument.load(readFileSync(await exportFile('#btn-pdf', 'pdf')));
+  console.log(`pdf: ${pdf.getPageCount()} pages`);
+  assert.equal(pdf.getPageCount(), count);
+
+  await page.goto(`${BASE}admin.html`);
+  await page.waitForFunction(() => document.querySelector('#gate-msg')?.textContent.includes('管理者だけ'));
+  await page.context().close();
+}
+
+// 登録されていないアカウント：使えない
+{
+  const page = await newPage();
+  await signIn(page, BASE, 'stranger@example.com');
+  await page.waitForFunction(() => document.querySelector('#gate-msg')?.textContent.includes('登録されていません'));
+  assert.equal(await page.isVisible('#main'), false);
+  await page.context().close();
+}
 
 assert.deepEqual(errors, [], `ブラウザでエラー: ${errors.join('\n')}`);
 await browser.close();

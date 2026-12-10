@@ -1,0 +1,252 @@
+// Firebase（Google Cloud）とのやり取り：ログイン、権限、レポート用データの読み込み、投入、写真。
+import { initializeApp } from 'firebase/app';
+import {
+  getAuth, GoogleAuthProvider, signInWithPopup, signOut as fbSignOut, onAuthStateChanged,
+  connectAuthEmulator, signInWithCredential,
+} from 'firebase/auth';
+import {
+  getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, setDoc, deleteDoc, collection,
+  query, where, orderBy, limit, writeBatch, serverTimestamp,
+} from 'firebase/firestore';
+import { buildReport } from '../shared/report.js';
+import { bundleToWrites, ID_RE } from '../shared/import.js';
+
+let auth;
+let db;
+let emulator = false;
+
+export async function initFirebase() {
+  const res = await fetch('config.json', { cache: 'no-store' });
+  if (!res.ok) throw new Error('config.json を読み込めません（ビルド設定を確認してください）');
+  const cfg = await res.json();
+  const app = initializeApp(cfg.firebase);
+  auth = getAuth(app);
+  db = getFirestore(app);
+  if (cfg.emulator) {
+    emulator = true;
+    connectAuthEmulator(auth, cfg.emulator.auth, { disableWarnings: true });
+    connectFirestoreEmulator(db, cfg.emulator.firestoreHost, cfg.emulator.firestorePort);
+    // E2E テスト用のログイン（エミュレーター接続時だけ）
+    window.__testSignIn = (email) => signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub: email, email, email_verified: true })));
+  }
+  return cfg;
+}
+
+export const isEmulator = () => emulator;
+
+export function onUser(cb) {
+  return onAuthStateChanged(auth, cb);
+}
+
+export async function signIn() {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  await signInWithPopup(auth, provider);
+}
+
+export const signOut = () => fbSignOut(auth);
+
+/**
+ * ログイン中の利用者の権限。'admin' | 'viewer' | null
+ * オーナー（ルールに埋め込んだメールアドレス）は初回に自分を管理者として登録する。
+ */
+export async function accessOf(user) {
+  const email = user.email.toLowerCase();
+  const ref = doc(db, 'members', email);
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) return snap.data().role;
+  } catch (e) {
+    if (e.code !== 'permission-denied') throw e;
+  }
+  try {
+    await setDoc(ref, { role: 'admin', addedAt: serverTimestamp(), addedBy: email, note: 'オーナー' });
+    return 'admin';
+  } catch (e) {
+    if (e.code === 'permission-denied') return null;
+    throw e;
+  }
+}
+
+const rows = (snap) => snap.docs.map((d) => d.data());
+
+export async function listTeams() {
+  const snap = await getDocs(collection(db, 'teams'));
+  return rows(snap)
+    .filter((t) => t.name_ja)
+    .sort((a, b) => a.name_ja.localeCompare(b.name_ja, 'ja'));
+}
+
+/** レポート用データを Firestore から集め、src/shared/report.js で集計する */
+export async function loadReport(teamId, asOf, windowSize) {
+  if (!ID_RE.test(teamId)) throw new Error('チームが不正です');
+  const teamSnap = await getDoc(doc(db, 'teams', teamId));
+  if (!teamSnap.exists()) throw new Error('チームが見つかりません');
+  const team = teamSnap.data();
+  const [matchSnap, rosterSnap, recordSnap, compSnap] = await Promise.all([
+    getDocs(query(collection(db, 'teams', teamId, 'matches'), where('match_date', '<=', asOf), orderBy('match_date', 'desc'), limit(400))),
+    getDocs(collection(db, 'teams', teamId, 'roster')),
+    getDocs(collection(db, 'teams', teamId, 'seasonRecords')),
+    getDocs(collection(db, 'competitions')),
+  ]);
+  const comps = new Map(rows(compSnap).map((c) => [c.id, c]));
+  const matchDocs = rows(matchSnap);
+  const memberships = rows(rosterSnap).map((m) => ({ sort_order: 0, ...m }));
+
+  const matches = [];
+  const shapes = [];
+  const positions = [];
+  const substitutions = [];
+  const personIds = new Set(memberships.map((m) => m.person_id));
+  for (const m of matchDocs) {
+    const c = comps.get(m.competition_id);
+    const { shapes: sh, substitutions: subs, ...rest } = m;
+    matches.push({
+      goals_for: null, goals_against: null, decided_in: 'regular', ...rest,
+      competition_category: c?.category ?? null, competition_name: c?.name_ja ?? m.competition_id, competition_short: c?.short_name ?? null,
+    });
+    for (const [phase, s] of Object.entries(sh || {})) {
+      shapes.push({ match_id: m.id, phase, formation: s.formation });
+      for (const [slot, pid] of Object.entries(s.positions || {})) {
+        positions.push({ match_id: m.id, phase, slot, person_id: pid });
+        personIds.add(pid);
+      }
+    }
+    (subs || []).forEach((s, i) => {
+      substitutions.push({ match_id: m.id, seq: i + 1, minute: s.minute, player_out_id: s.out, player_in_id: s.in });
+      personIds.add(s.out);
+      personIds.add(s.in);
+    });
+  }
+  const people = (await Promise.all([...personIds].filter((id) => ID_RE.test(id)).map((id) => getDoc(doc(db, 'people', id)))))
+    .filter((s) => s.exists())
+    .map((s) => s.data());
+  const careers = people.flatMap((p) => (p.coaching_career || []).map((c, i) => ({ person_id: p.id, seq: i + 1, ...c })));
+  const notes = Object.entries(team.notes || {}).map(([key, body]) => ({ key, body }));
+  return buildReport({
+    team, asOf, window: windowSize, matches, shapes, positions, substitutions,
+    memberships, people, seasonRecords: rows(recordSnap), careers, notes,
+  });
+}
+
+/** photos/{key} を data URL にする（なければ null） */
+export async function photoDataUrl(key) {
+  if (!key || !ID_RE.test(key)) return null;
+  const snap = await getDoc(doc(db, 'photos', key));
+  if (!snap.exists()) return null;
+  const p = snap.data();
+  return `data:${p.mime};base64,${p.data}`;
+}
+
+// ---- 管理 ----
+
+export async function importBundle(bundle, onProgress = () => {}) {
+  const { writes, errors, warnings, counts } = bundleToWrites(bundle);
+  if (errors.length) return { ok: false, errors, warnings, counts };
+  // ルールの評価は 1 回の一括書き込みあたり文書参照 20 回まで。管理者の確認が 1 書き込みにつき 1 回なので 18 件ずつ
+  const CHUNK = 18;
+  for (let i = 0; i < writes.length; i += CHUNK) {
+    const batch = writeBatch(db);
+    for (const w of writes.slice(i, i + CHUNK)) {
+      batch.set(doc(db, w.path), { ...w.data, updated_at: serverTimestamp() }, { mergeFields: [...w.fields, 'updated_at'] });
+    }
+    await batch.commit();
+    onProgress(Math.min(writes.length, i + CHUNK), writes.length);
+  }
+  return { ok: true, errors, warnings, counts, writes: writes.length };
+}
+
+export async function exportTeam(teamId) {
+  const teamSnap = await getDoc(doc(db, 'teams', teamId));
+  if (!teamSnap.exists()) throw new Error('チームが見つかりません');
+  const strip = ({ updated_at, ...rest }) => Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== null && v !== undefined));
+  const { notes = {}, ...team } = strip(teamSnap.data());
+  const [rosterSnap, matchSnap, recordSnap, compSnap] = await Promise.all([
+    getDocs(collection(db, 'teams', teamId, 'roster')),
+    getDocs(query(collection(db, 'teams', teamId, 'matches'), orderBy('match_date'))),
+    getDocs(collection(db, 'teams', teamId, 'seasonRecords')),
+    getDocs(collection(db, 'competitions')),
+  ]);
+  const memberships = rows(rosterSnap).map(strip);
+  const matches = rows(matchSnap).map(strip);
+  const usedComps = new Set(matches.map((m) => m.competition_id));
+  const people = (await Promise.all([...new Set(memberships.map((m) => m.person_id))].map((id) => getDoc(doc(db, 'people', id)))))
+    .filter((s) => s.exists()).map((s) => strip(s.data()));
+  return {
+    version: 1,
+    teams: [team],
+    competitions: rows(compSnap).filter((c) => usedComps.has(c.id)).map(strip),
+    people,
+    memberships,
+    matches,
+    manager_season_records: rows(recordSnap).map(strip),
+    team_notes: Object.entries(notes).map(([key, body]) => ({ team_id: teamId, key, body })),
+  };
+}
+
+export async function listRoster(teamId) {
+  const roster = rows(await getDocs(collection(db, 'teams', teamId, 'roster')));
+  const people = await Promise.all(roster.map((m) => getDoc(doc(db, 'people', m.person_id))));
+  const order = { manager: 0, coach: 1, staff: 2, player: 3 };
+  return roster
+    .map((m, i) => ({ ...m, person: people[i].exists() ? people[i].data() : { id: m.person_id, name_ja: m.person_id } }))
+    .sort((a, b) => order[a.role] - order[b.role] || (a.sort_order ?? 0) - (b.sort_order ?? 0) || (a.squad_number ?? 999) - (b.squad_number ?? 999));
+}
+
+/** 画像を縮小して base64 にする。写真は JPEG（最大 600×750）、ロゴは PNG（最大 512） */
+async function encodeImage(file, kind) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, ng) => {
+      const i = new Image();
+      i.onload = () => ok(i);
+      i.onerror = () => ng(new Error('画像として読めません'));
+      i.src = url;
+    });
+    const [maxW, maxH] = kind === 'logo' ? [512, 512] : [600, 750];
+    const s = Math.min(1, maxW / img.naturalWidth, maxH / img.naturalHeight);
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * s);
+    c.height = Math.round(img.naturalHeight * s);
+    const ctx = c.getContext('2d');
+    const mime = kind === 'logo' ? 'image/png' : 'image/jpeg';
+    if (mime === 'image/jpeg') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); }
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    const dataUrl = c.toDataURL(mime, 0.85);
+    return { mime, data: dataUrl.slice(dataUrl.indexOf(',') + 1) };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** kind: 'person' | 'logo' */
+export async function uploadImage(kind, id, file) {
+  if (!ID_RE.test(id)) throw new Error('ID が不正です');
+  const ref = kind === 'logo' ? doc(db, 'teams', id) : doc(db, 'people', id);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) throw new Error('対象が見つかりません。先にデータを投入してください');
+  const field = kind === 'logo' ? 'logo_key' : 'photo_key';
+  const old = snap.data()[field];
+  const { mime, data } = await encodeImage(file, kind);
+  if (data.length >= 900000) throw new Error('画像が大きすぎます');
+  const key = `${kind === 'logo' ? 't' : 'p'}_${id}_${Date.now().toString(36)}`;
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'photos', key), { mime, data, subject: `${kind}:${id}`, updated_at: serverTimestamp() });
+  batch.set(ref, { [field]: key, updated_at: serverTimestamp() }, { merge: true });
+  if (old && old !== key && ID_RE.test(old)) batch.delete(doc(db, 'photos', old));
+  await batch.commit();
+  return { key, dataUrl: `data:${mime};base64,${data}` };
+}
+
+export async function listMembers() {
+  const snap = await getDocs(collection(db, 'members'));
+  return snap.docs.map((d) => ({ email: d.id, ...d.data() })).sort((a, b) => a.email.localeCompare(b.email));
+}
+
+export async function addMember(email, role, by) {
+  const e = email.trim().toLowerCase();
+  if (!/^[^@/\s]+@[^@/\s]+$/.test(e)) throw new Error('メールアドレスの形式が不正です');
+  await setDoc(doc(db, 'members', e), { role, addedAt: serverTimestamp(), addedBy: by });
+}
+
+export const removeMember = (email) => deleteDoc(doc(db, 'members', email));

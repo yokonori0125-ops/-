@@ -1,27 +1,29 @@
 {
   "name": "opponent-report",
-  "description": "対戦相手の基礎情報を PPTX / PDF で出力する Web アプリ（Cloudflare Workers + D1 + R2）",
+  "description": "対戦相手の基礎情報を PPTX / PDF で出力する Web アプリ（GitHub Pages + Firebase / Google Cloud）",
   "scripts": {
     "fonts": "node scripts/fetch-fonts.mjs",
-    "build": "npm run fonts && esbuild src/client/app.js src/client/admin.js --bundle --splitting --format=esm --minify --sourcemap --target=es2022 --outdir=public/js --log-level=warning",
+    "build": "node scripts/build.mjs",
+    "build:emulator": "node scripts/build.mjs --emulator",
     "demo:data": "node scripts/gen-demo.mjs",
     "demo:images": "python3 scripts/gen-demo-images.py",
-    "db:migrate:local": "wrangler d1 migrations apply DB --local",
-    "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
-    "seed:local": "node scripts/seed.mjs --local data/demo.json --images data/demo-images",
-    "dev": "npm run build && wrangler dev",
-    "deploy": "npm run build && wrangler deploy",
+    "emulators": "firebase emulators:start --only auth,firestore --project demo-opponent-report",
+    "seed:emulator": "FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 node scripts/seed-firestore.mjs --project demo-opponent-report data/demo.json --images data/demo-images",
+    "serve": "node scripts/serve.mjs",
     "test": "node --test tests/unit.test.mjs",
-    "test:e2e": "LANG=C.UTF-8 LC_ALL=C.UTF-8 node tests/e2e.mjs"
+    "test:all": "npm test && npm run build:emulator && firebase emulators:exec --only auth,firestore --project demo-opponent-report \"node tests/run-e2e.mjs\""
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
     "esbuild": "^0.28.2",
-    "wrangler": "^4.172.1"
+    "firebase-admin": "^14.6.0",
+    "firebase-tools": "^15.33.0",
+    "google-auth-library": "^11.4.0"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "^1.1.1",
+    "firebase": "^12.19.0",
     "harfbuzzjs": "^1.6.4",
-    "jose": "^6.3.1",
     "pdf-lib": "^1.17.1",
     "pptxgenjs": "^4.0.1"
   },

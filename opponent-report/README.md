@@ -1,106 +1,82 @@
 # 対戦相手 基礎情報レポート
 
 対戦するプロサッカーチームの基礎情報（直近の戦績・監督情報・基本システム）を、画面で条件を入れて PPTX / PDF に出力する Web アプリです。
-データ基盤は Cloudflare 上に置きます（D1：構造化データ、R2：顔写真・ロゴ）。
 
+- 画面：GitHub Pages（`https://<GitHub ユーザー名>.github.io/<リポジトリ名>/`）
+- データ基盤：Google Cloud（Firebase）— Authentication（Google ログイン）と Firestore（データ・顔写真・ロゴ）
 - データ項目の一覧と算出の定義：[docs/data-spec.md](docs/data-spec.md)
 - 同梱のデモデータ（`data/demo.json`）は架空のチーム・人物です。
 
 ## 構成
 
 ```
-ブラウザ ── Cloudflare Access（社内ユーザーのみ）
-   │
+ブラウザ（GitHub Pages の静的な画面）
+   │ Google でログイン（Firebase Authentication）
    ▼
-Cloudflare Worker（src/worker/index.js）
-   ├─ 静的ファイル（public/）……入力画面・データ管理画面・フォント
-   ├─ GET  /api/teams, /api/report …… D1 から集計したレポート JSON
-   ├─ GET  /img/<key> …………………… R2 の画像
-   └─ /api/admin/* ……………………… 投入・書き出し・画像登録（ADMIN_TOKEN 必須）
-         │                 │
-         ▼                 ▼
-   D1（opponent-report）   R2（opponent-report-images）
+Firestore（Google Cloud）……セキュリティルールで「登録メンバーだけ読める・管理者だけ書ける」
+   members/       利用できる Google アカウント（管理者 / 閲覧）
+   teams/…        チーム、試合、所属、監督のシーズン成績、所見の文章
+   people/        監督・コーチ・選手
+   competitions/  大会
+   photos/        顔写真・ロゴ（縮小して保存）
 ```
 
-PPTX と PDF はブラウザの中で作ります（サーバーに資料は残りません）。
-1 つの配置データ（`src/client/slides.js`）を、プレビュー（HTML）、PPTX（pptxgenjs。文字と表は編集できる形）、PDF（pdf-lib。フォントは使う文字だけ埋め込み）の 3 通りに描くので、見た目がそろいます。
+- サーバーはありません。集計（`src/shared/report.js`）と資料の作成はブラウザの中で行い、資料はどこにも保存しません。
+- 画面のファイル（GitHub Pages）はだれでも取得できますが、データは含みません。データは Firestore にだけあり、ルール（`firestore.rules`）で守ります。
+- 1 つの配置データ（`src/client/slides.js`）を、プレビュー（HTML）、PPTX（pptxgenjs。文字と表は編集できる形）、PDF（pdf-lib。フォントは使う文字だけ埋め込み）の 3 通りに描くので、見た目がそろいます。
 
-## 出力されるスライド
+## 権限
 
-| # | スライド | 内容 |
-| --- | --- | --- |
-| 1 | 表紙 | チーム名、対戦する試合・試合日、基準日、作成者、取扱区分 |
-| 2 | ① 直近5試合の戦績 | 1.1 ACLE のみ／1.2 ACLE＋リーグ戦・国内カップ戦。日付・大会・節・H/A・相手・スコア・結果・基本布陣、勝敗と得失点 |
-| 3 | ② 監督プロフィール | 2-1 顔写真、2-2 氏名・生年月日・年齢・国籍、2-3 基本フォーメーション（図）、2-4 現役時代のポジション・性格 |
-| 4 | ② 通算成績・指導者キャリア | 2-5 就任時期とシーズンごとの最終順位・勝敗、通算、2-6 在籍チームと肩書 |
-| 5 | ③ 3-1 サマリー | 最多の基本フォーメーション（選手配置図）と使用率、主なシステム（基本→保持→非保持）、多い交代の組み合わせ |
-| 6 | ③ 3-2 保持時／3-3 非保持時 | それぞれ最多の形を選手配置図で並べ、所見メモ |
-| 付録 | コーチングスタッフ・選手一覧 | 顔写真付き（画面でオンにしたときだけ） |
+| 人 | できること |
+| --- | --- |
+| オーナー（GitHub のシークレット `OPPONENT_ADMIN_EMAIL`、なければ `ALLOWED_EMAIL` のアカウント） | 常に管理者。初回ログイン時に自動でメンバー登録される |
+| 管理者（members の role が admin） | データの投入・書き出し、写真・ロゴの登録、メンバーの追加・削除、レポート作成 |
+| 閲覧者（role が viewer） | レポート作成（PPTX / PDF 出力）だけ |
+| 未登録のアカウント・未ログイン | 何も読めない |
 
-画面で入れる条件：対戦相手チーム、基準日、システム集計に使う試合数、表紙の文言、出力するスライド、文章（性格・システムの所見。データ基盤の内容を初期値として編集可）。
+オーナーのメールアドレスはリポジトリに書かず、デプロイ時にルールへ埋め込みます。ルールは `tests/rules.test.mjs` で検証しています。
 
-## ローカルで動かす
+## 公開の手順（初回だけ）
 
-Node.js 22 以上。
+Match Lens とは別の Firebase プロジェクトを使います（同じプロジェクトに入れると、お互いのセキュリティルールを上書きしてしまうため）。
 
-```bash
-cd opponent-report
-npm install
-npm run demo:data          # data/demo.json（架空データ）を作る
-npm run demo:images        # デモ用の顔写真の代わり（Python 3 + Pillow）
-npm run db:migrate:local
-npm run seed:local
-echo 'ADMIN_TOKEN=local-dev-token' > .dev.vars
-npm run dev                # http://127.0.0.1:8787
-```
+1. **Firebase プロジェクトを作る**：[Firebase コンソール](https://console.firebase.google.com/) →「プロジェクトを追加」（例：`opponent-report`）。無料の Spark プランで動きます。
+2. **Google ログインを有効にする**：Authentication → 始める → ログイン方法 → Google → 有効にする → 保存。
+3. **Firestore を作る**：Firestore Database → データベースを作成 → 本番環境モード、ロケーション `asia-northeast1`（東京）。
+4. **デプロイ用のサービスアカウント鍵を作る**：[Google Cloud コンソールの IAM](https://console.cloud.google.com/iam-admin/serviceaccounts)（上部でこのプロジェクトを選ぶ）でサービスアカウントを作り、ロール **Firebase 管理者**（`roles/firebase.admin`）を付けて、「鍵」→「鍵を追加」→ JSON を発行する。ルールの反映、ログイン許可ドメインの追加、Web アプリの作成に使います。
+5. **GitHub のシークレットを登録する**：リポジトリ → Settings → Secrets and variables → Actions → New repository secret
 
-テスト：
+   | 名前 | 値 |
+   | --- | --- |
+   | `OPPONENT_FIREBASE_SERVICE_ACCOUNT` | 4 の JSON ファイルの中身をそのまま |
+   | `OPPONENT_FIREBASE_PROJECT_ID` | プロジェクト ID（コンソールの「プロジェクトの設定」に表示） |
+   | `OPPONENT_ADMIN_EMAIL` | オーナーの Google アカウント（省略すると Match Lens 用の `ALLOWED_EMAIL` を使う） |
 
-```bash
-npm test                   # 集計・取り込み・フォーメーションの単体テスト
-npm run test:e2e           # npm run dev の起動中に。画面を操作して PPTX・PDF を実際に出力して確認
-```
+6. **GitHub Pages を有効にする**：リポジトリ → Settings → Pages → Build and deployment の Source を **GitHub Actions** にする。
+7. **main に反映する**：この変更を main にマージすると、GitHub Actions（`.github/workflows/opponent-report.yml`）が次を行います。
+   - テスト（単体・セキュリティルール・画面操作で PPTX / PDF を出力）
+   - Firebase の確認と設定：Firestore と Google ログインが有効か確認し、ログインを許可するドメインに `<ユーザー名>.github.io` を追加し、Web アプリの設定を取得（なければ作成）
+   - Firestore のルールの反映、GitHub Pages への公開
+8. **ログインしてデータを入れる**：公開された URL の「データ管理」（`admin.html`）をオーナーのアカウントで開き、JSON を投入し、写真を登録し、使う人をメンバーに追加します。
 
-## Cloudflare へのデプロイ
-
-1. リソースを作る。
-
-   ```bash
-   npx wrangler login
-   npx wrangler d1 create opponent-report
-   npx wrangler r2 bucket create opponent-report-images
-   ```
-
-2. `wrangler.jsonc` の `database_id` を、表示された ID に置き換える（CI を使う場合はシークレット `D1_DATABASE_ID` で置換されるので、リポジトリは書き換えなくてよい）。
-3. テーブルを作り、管理トークンを登録する。
-
-   ```bash
-   npx wrangler d1 migrations apply DB --remote
-   npx wrangler secret put ADMIN_TOKEN
-   ```
-
-4. デプロイする：`npm run deploy`
-5. **公開前にアクセスを制限する。** Cloudflare Zero Trust → Access → Applications で、Worker のドメインに社内ユーザーだけを許可するアプリケーションを作り、`wrangler.jsonc` の `ACCESS_TEAM_DOMAIN`（例 `yourteam.cloudflareaccess.com`）と `ACCESS_AUD`（Application Audience タグ）を設定して再デプロイする。設定すると Worker が API と画像へのリクエストで Access の JWT を検証し、Access を通らないリクエスト（workers.dev 経由など）は 403 になります（画面のファイルとフォントにはデータを含みません）。未設定のままだと URL を知っている人は誰でもデータを見られます。
-
-### GitHub Actions（`.github/workflows/opponent-report.yml`）
-
-- プルリクエストと main への push で、単体テストと E2E（ローカル D1 にデモデータを入れて PPTX・PDF を出力）を実行します。
-- main への push では、続けて D1 のマイグレーションとデプロイを行います。リポジトリのシークレットに `CLOUDFLARE_API_TOKEN`（Workers・D1・R2 の編集権限）、`CLOUDFLARE_ACCOUNT_ID`、`D1_DATABASE_ID` を登録してください。未登録のあいだはデプロイを飛ばします。
+以降は main にマージするたびに自動でテストと公開が行われます。
 
 ## データの投入
 
-### 管理画面（`/admin.html`）
+### 管理画面（`admin.html`）
 
-1. `ADMIN_TOKEN` を入れて「確認」。
-2. 「データの投入」で JSON ファイルを選んで投入。誤りがあれば一覧を表示し、何も書き込みません。
-3. チームを選ぶと所属者の一覧が出るので、行ごとに顔写真を登録。ロゴも登録できます。
+1. **メンバー**：使う人の Google アカウントを「閲覧」または「管理者」で追加・削除。
+2. **データの投入**：JSON ファイルを選んで投入。誤りがあれば一覧を表示し、何も書き込みません。
+3. **顔写真・ロゴ**：チームを選ぶと所属者の一覧が出るので、行ごとに写真を登録（自動で縮小。最大 600×750 の JPEG）。
 4. 「このチームの JSON を書き出す」で現在の内容を取り出し、編集して再投入できます。
 
-### コマンド
+### コマンド（大量の写真をまとめて入れるとき）
 
 ```bash
-node scripts/seed.mjs --remote path/to/team.json --images path/to/photos
+GOOGLE_APPLICATION_CREDENTIALS=sa.json node scripts/seed-firestore.mjs --project <プロジェクトID> team.json --images photos/
 ```
+
+画像フォルダのファイル名は `<person_id>.jpg`（ロゴは `team-<team_id>.png`）。1 枚 600KB 以下。この方法はルールを通らないので、鍵の扱いに注意してください。
 
 ### データ投入用 JSON
 
@@ -130,11 +106,36 @@ node scripts/seed.mjs --remote path/to/team.json --images path/to/photos
 }
 ```
 
-- 各行はアップサートで、含めた項目だけを更新します（例：`people` に `id` と `personality` だけを書けば性格だけ更新）。
+- 各行は、含めた項目だけを更新します（例：`people` に `id`・`name_ja`・`personality` だけを書けば性格だけ更新）。
 - 試合の `shapes`・`substitutions` と人物の `coaching_career` は、書いた場合は丸ごと置き換えます。
-- 枠コード（`positions` のキー）はフォーメーションから決まります。一覧は [docs/data-spec.md](docs/data-spec.md#match_shapes--match_positions形と配置) を参照。存在しない枠はエラーになります。
+- ID は英数字・`-`・`_`（100 文字以内）。枠コード（`positions` のキー）はフォーメーションから決まります（[docs/data-spec.md](docs/data-spec.md#match_shapes--match_positions形と配置)）。
+
+## ローカルで動かす
+
+Node.js 22 以上、Java 21 以上（Firebase エミュレーター用）、Python 3 + Pillow（デモ写真用）。
+
+```bash
+cd opponent-report
+npm install
+npm run demo:data && npm run demo:images
+npm run build:emulator
+npm run emulators          # 別のターミナルで起動したままにする
+npm run seed:emulator
+npm run serve              # http://127.0.0.1:5173/-/
+```
+
+エミュレーターでは Google のログイン画面の代わりにテスト用のアカウントを選べます（オーナーは `owner@example.com`）。
+
+テスト：
+
+```bash
+npm test                   # 集計・取り込み・フォーメーションの単体テスト
+npm run test:all           # 単体＋セキュリティルール＋画面操作で PPTX・PDF を出力（エミュレーターを自動で起動）
+```
 
 ## 補足
 
-- フォントは BIZ UDPゴシック（SIL Open Font License 1.1、`npm run build` 時に取得して SHA-256 を照合）。PDF には使う文字だけを HarfBuzz で絞って埋め込みます。PPTX はフォント名で指定するので、Windows 10 以降は標準で同じ見た目になります。Mac などで入っていない場合は [Google Fonts](https://fonts.google.com/specimen/BIZ+UDPGothic) から入れると崩れません。
+- フォントは BIZ UDPゴシック（SIL Open Font License 1.1、ビルド時に取得して SHA-256 を照合）。PDF には使う文字だけを HarfBuzz で絞って埋め込みます。PPTX はフォント名で指定するので、Windows 10 以降は標準で同じ見た目になります。Mac などで入っていない場合は [Google Fonts](https://fonts.google.com/specimen/BIZ+UDPGothic) から入れると崩れません。
+- 費用：Firestore の無料枠（1 日 5 万読み取り・2 万書き込み）で、1 回のレポート作成はおよそ 60〜100 読み取りです。
 - 顔写真・ロゴは、利用範囲（肖像権・著作権）を確認したうえで登録してください。
+- このリポジトリは公開設定です。実際のデータや写真をリポジトリに入れないでください（Firestore にだけ入れる）。

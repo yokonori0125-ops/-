@@ -3,11 +3,13 @@ import { buildSlides, imageUrls, SLIDE_W } from './slides.js';
 import { renderSlideHTML, FONT } from './render-html.js';
 import { canvasMeasurer } from './text.js';
 import { ImageStore } from './images.js';
+import { listTeams, loadReport as fetchReport, photoDataUrl } from './store.js';
+import { startSession } from './session.js';
 
 const $ = (id) => document.getElementById(id);
 const NOTE_KEYS = ['personality', 'system_summary', 'in_possession', 'out_of_possession'];
 const SECTION_KEYS = ['recentAcle', 'recentAll', 'manager', 'system', 'appendix'];
-const images = new ImageStore();
+const images = new ImageStore(photoDataUrl);
 let measure;
 let report = null;
 let notesTeam = null;
@@ -22,13 +24,6 @@ function setStatus(text, error = false) {
   const s = $('status');
   s.textContent = text;
   s.classList.toggle('error', error);
-}
-
-async function api(path) {
-  const r = await fetch(path, { headers: { accept: 'application/json' } });
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body.error || `HTTP ${r.status}`);
-  return body;
 }
 
 function options() {
@@ -84,8 +79,7 @@ async function loadReport() {
   const seq = ++reqSeq;
   setStatus('データを読み込んでいます…');
   try {
-    const q = new URLSearchParams({ team, asOf: $('asOf').value, window: $('window').value });
-    const r = await api(`/api/report?${q}`);
+    const r = await fetchReport(team, $('asOf').value, Number($('window').value) || 10);
     if (seq !== reqSeq) return;
     report = r;
     if (notesTeam !== team) {
@@ -144,15 +138,16 @@ async function exportAs(kind) {
   }
 }
 
-async function init() {
+async function init({ role }) {
+  $('nav-admin').hidden = role !== 'admin';
   $('asOf').value = localToday();
   await Promise.all([document.fonts.load(`400 12px "${FONT}"`), document.fonts.load(`700 12px "${FONT}"`)]);
   measure = canvasMeasurer(FONT);
   try {
-    const { teams } = await api('/api/teams');
+    const teams = await listTeams();
     const sel = $('team');
     if (!teams.length) {
-      $('preview').innerHTML = '<p class="empty">チームが登録されていません。「データ管理」からデータを投入してください。</p>';
+      $('preview').innerHTML = `<p class="empty">チームが登録されていません。${role === 'admin' ? '「データ管理」からデータを投入してください。' : '管理者にデータの投入を依頼してください。'}</p>`;
       setStatus('');
       return;
     }
@@ -178,4 +173,4 @@ async function init() {
   await loadReport();
 }
 
-init();
+startSession({ onReady: init });

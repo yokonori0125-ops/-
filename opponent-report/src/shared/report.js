@@ -1,4 +1,4 @@
-// D1 から取り出した行を、資料 1 冊分のデータ（レポート JSON）に集計する。
+// Firestore から取り出した行を、資料 1 冊分のデータ（レポート JSON）に集計する。
 // 入出力はただのオブジェクトなので、Worker でもテストでも同じように動く。
 
 import { formationSlots, slotLabel } from './formations.js';
@@ -63,7 +63,7 @@ function personBrief(people, members, id) {
     number: mem?.squad_number ?? null,
     position: mem?.position ?? null,
     detail_position: mem?.detail_position ?? null,
-    photo: p?.photo_key ? `/img/${encodeURI(p.photo_key)}` : null,
+    photo: p?.photo_key ? p.photo_key : null,
   };
 }
 
@@ -215,7 +215,7 @@ export function buildReport(d) {
       birth_date: p.birth_date,
       age: ageAt(p.birth_date, asOf),
       nationality: p.nationality,
-      photo: p.photo_key ? `/img/${encodeURI(p.photo_key)}` : null,
+      photo: p.photo_key ? p.photo_key : null,
       playing_position: p.playing_position,
       playing_career: p.playing_career,
       personality: p.personality,
@@ -259,7 +259,7 @@ export function buildReport(d) {
     .sort((a, b) => a.sort_order - b.sort_order)
     .map((m) => {
       const p = people.get(m.person_id) || {};
-      return { id: m.person_id, name: p.name_ja, name_en: p.name_en, title: m.title, nationality: p.nationality, age: ageAt(p.birth_date, asOf), photo: p.photo_key ? `/img/${encodeURI(p.photo_key)}` : null };
+      return { id: m.person_id, name: p.name_ja, name_en: p.name_en, title: m.title, nationality: p.nationality, age: ageAt(p.birth_date, asOf), photo: p.photo_key ? p.photo_key : null };
     });
   const posOrder = { GK: 0, DF: 1, MF: 2, FW: 3 };
   const squad = d.memberships
@@ -267,7 +267,7 @@ export function buildReport(d) {
     .sort((a, b) => (posOrder[a.position] ?? 9) - (posOrder[b.position] ?? 9) || (a.squad_number ?? 999) - (b.squad_number ?? 999))
     .map((m) => {
       const p = people.get(m.person_id) || {};
-      return { id: m.person_id, name: p.name_ja, name_en: p.name_en, number: m.squad_number, position: m.position, detail_position: m.detail_position, nationality: p.nationality, age: ageAt(p.birth_date, asOf), photo: p.photo_key ? `/img/${encodeURI(p.photo_key)}` : null };
+      return { id: m.person_id, name: p.name_ja, name_en: p.name_en, number: m.squad_number, position: m.position, detail_position: m.detail_position, nationality: p.nationality, age: ageAt(p.birth_date, asOf), photo: p.photo_key ? p.photo_key : null };
     });
 
   return {
@@ -280,7 +280,7 @@ export function buildReport(d) {
       country: d.team.country,
       league: d.team.league_name,
       color: d.team.primary_color,
-      logo: d.team.logo_key ? `/img/${encodeURI(d.team.logo_key)}` : null,
+      logo: d.team.logo_key ? d.team.logo_key : null,
     },
     recent: {
       acle: recent(played.filter((m) => m.competition_category === 'acle')),

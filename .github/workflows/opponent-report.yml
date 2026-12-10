@@ -1,4 +1,4 @@
-name: Opponent report — test and deploy
+name: Opponent report — test and deploy (GitHub Pages + Firebase)
 
 on:
   push:
@@ -19,12 +19,9 @@ defaults:
   run:
     working-directory: opponent-report
 
-env:
-  WRANGLER_SEND_METRICS: 'false'
-
 jobs:
   test:
-    name: Unit and end-to-end tests
+    name: Unit, security rules and end-to-end tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,70 +30,84 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: opponent-report/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: npm ci
-      - run: npm test
-      - run: npm run build
-      - name: Seed local D1 / R2 with demo data
+      - name: Demo data and photos
         run: |
           pip install pillow
           npm run demo:data
           npm run demo:images
-          npx wrangler d1 migrations apply DB --local
-          npm run seed:local
       - name: Install Playwright (Chromium)
         run: |
           npm install --no-save playwright
           npx playwright install --with-deps chromium
-      - name: End-to-end (export PPTX and PDF)
-        run: |
-          echo 'ADMIN_TOKEN=ci-token' > .dev.vars
-          npx wrangler dev --port 8787 --ip 127.0.0.1 > wrangler.log 2>&1 &
-          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8787/api/teams > /dev/null && break; sleep 1; done
-          npm run test:e2e -- e2e-output
+      - name: Tests (Firebase emulators)
+        run: npm run test:all
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-output
-          path: |
-            opponent-report/e2e-output
-            opponent-report/wrangler.log
+          path: opponent-report/e2e-output
           if-no-files-found: ignore
 
   deploy:
-    name: Deploy to Cloudflare
+    name: Deploy (Firestore rules + GitHub Pages)
     needs: test
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID }}
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.OPPONENT_FIREBASE_SERVICE_ACCOUNT }}
+      FIREBASE_PROJECT_ID: ${{ secrets.OPPONENT_FIREBASE_PROJECT_ID }}
+      ADMIN_EMAIL: ${{ secrets.OPPONENT_ADMIN_EMAIL || secrets.ALLOWED_EMAIL }}
     steps:
       - uses: actions/checkout@v4
       - name: Check secrets
-        id: secrets
         run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$D1_DATABASE_ID" ]; then
-            echo "::notice::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID / D1_DATABASE_ID が未登録のため、デプロイを飛ばします（opponent-report/README.md）"
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+          missing=""
+          [ -z "$FIREBASE_SERVICE_ACCOUNT" ] && missing="$missing OPPONENT_FIREBASE_SERVICE_ACCOUNT"
+          [ -z "$FIREBASE_PROJECT_ID" ] && missing="$missing OPPONENT_FIREBASE_PROJECT_ID"
+          [ -z "$ADMIN_EMAIL" ] && missing="$missing OPPONENT_ADMIN_EMAIL(or ALLOWED_EMAIL)"
+          if [ -n "$missing" ]; then
+            echo "::error::シークレットが未登録です:$missing（opponent-report/README.md の「公開の手順」）"
+            exit 1
           fi
-      - if: steps.secrets.outputs.ready == 'true'
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: opponent-report/package-lock.json
-      - if: steps.secrets.outputs.ready == 'true'
-        run: npm ci
-      - if: steps.secrets.outputs.ready == 'true'
-        name: Set D1 database ID
-        run: sed -i "s/00000000-0000-0000-0000-000000000000/${D1_DATABASE_ID}/" wrangler.jsonc
-      - if: steps.secrets.outputs.ready == 'true'
-        run: npx wrangler d1 migrations apply DB --remote
-      - if: steps.secrets.outputs.ready == 'true'
-        run: npm run deploy
+      - run: npm ci
+      - name: Prepare Firebase (check project, authorize Pages domain, get web config)
+        run: |
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          node scripts/prepare-firebase.mjs --project "$FIREBASE_PROJECT_ID" --domain "$owner.github.io" --out build/web-config.json
+      - name: Build (web config and admin email are injected here, not stored in the repo)
+        run: FIREBASE_WEB_CONFIG="$(cat build/web-config.json)" node scripts/build.mjs
+      - name: Deploy Firestore rules and indexes
+        run: |
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx firebase deploy --only firestore:rules,firestore:indexes --project "$FIREBASE_PROJECT_ID" --non-interactive
+      - name: Remove service account key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"
+      - id: pages
+        uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: opponent-report/public
+      - uses: actions/deploy-pages@v4

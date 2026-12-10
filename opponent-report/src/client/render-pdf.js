@@ -12,7 +12,7 @@ const NO_LIGA = { liga: false, clig: false, dlig: false };
 
 let fontBytes;
 async function loadFonts() {
-  fontBytes ||= Promise.all(['/fonts/BIZUDPGothic-Regular.ttf', '/fonts/BIZUDPGothic-Bold.ttf'].map(async (u) => {
+  fontBytes ||= Promise.all(['fonts/BIZUDPGothic-Regular.ttf', 'fonts/BIZUDPGothic-Bold.ttf'].map(async (u) => {
     const r = await fetch(u);
     if (!r.ok) throw new Error(`フォントを読み込めません: ${u}`);
     return r.arrayBuffer();
@@ -38,7 +38,7 @@ function usedText(slides, bold) {
 }
 
 export async function renderPdf(slides, { title = '', author = '' } = {}) {
-  const [[reg, bold], hb] = await Promise.all([loadFonts(), loadSubsetter('/fonts/hb-subset.wasm')]);
+  const [[reg, bold], hb] = await Promise.all([loadFonts(), loadSubsetter('fonts/hb-subset.wasm')]);
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   // 使う文字だけに絞ったフォントを埋め込む（pdf-lib 側の subset は使わない）

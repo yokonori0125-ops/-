@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { normalizeFormation, formationSlots } from '../src/shared/formations.js';
-import { bundleToStatements, toSqlScript } from '../src/shared/import.js';
+import { bundleToWrites, compositeId } from '../src/shared/import.js';
 import { buildReport, ageAt, matchResult } from '../src/shared/report.js';
 import { wrapText, fitSize } from '../src/client/text.js';
 
@@ -38,24 +38,31 @@ test('結果の表記（PK・延長）', () => {
 });
 
 test('デモデータは誤りなく取り込める', () => {
-  const r = bundleToStatements(demo);
+  const r = bundleToWrites(demo);
   assert.deepEqual(r.errors, []);
   assert.equal(r.counts.matches, demo.matches.length);
+  const m = r.writes.find((w) => w.path === 'teams/sample-united/matches/su-2026-01');
+  assert.ok(m.fields.includes('shapes') && m.data.shapes.base.formation);
+  assert.ok(r.writes.some((w) => w.path === 'teams/sample-united/roster/mgr-benavides__manager'));
+  const note = r.writes.find((w) => w.fields.includes('notes.system_summary'));
+  assert.equal(note.path, 'teams/sample-united');
 });
 
 test('取り込み：未知の列・存在しない枠・日付形式を拒否する', () => {
-  const r = bundleToStatements({
-    teams: [{ id: 't', name_ja: 'T', evil: 'x' }],
+  const r = bundleToWrites({
+    teams: [{ id: 't', name_ja: 'T', evil: 'x' }, { id: 'a/b', name_ja: 'パス' }],
     matches: [{ id: 'm', team_id: 't', competition_id: 'c', match_date: '2026/1/1', opponent_name: 'O', shapes: { base: { formation: '4-4-2', positions: { AM: 'p' } } } }],
   });
   assert.ok(r.errors.some((e) => e.includes('未知の項目 evil')));
   assert.ok(r.errors.some((e) => e.includes('枠 AM はありません')));
   assert.ok(r.errors.some((e) => e.includes('YYYY-MM-DD')));
+  assert.ok(r.errors.some((e) => e.includes('英数字')), 'ID に / を含められない');
 });
 
-test('SQL スクリプトの文字列はエスケープされる', () => {
-  const sql = toSqlScript([{ sql: 'INSERT INTO t (a, b) VALUES (?, ?)', params: ["O'Neil ?", null] }]);
-  assert.equal(sql, "INSERT INTO t (a, b) VALUES ('O''Neil ?', NULL);\n");
+test('部分更新：書いた項目だけを更新対象にする。複合キーに / を含めない', () => {
+  const r = bundleToWrites({ people: [{ id: 'p1', name_ja: 'P', personality: '冷静' }] });
+  assert.deepEqual(r.writes[0].fields.sort(), ['id', 'name_ja', 'personality']);
+  assert.ok(!compositeId('p1', '2026', 'A/B リーグ').includes('/'));
 });
 
 function rowsFromBundle(b) {

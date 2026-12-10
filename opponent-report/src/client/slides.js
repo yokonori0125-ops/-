@@ -184,7 +184,7 @@ function cover(ctx) {
     s.rect(SLIDE_W - 3.0, 6.55, 2.45, 0.42, { line: C.navySub, lineWidth: 1 });
     s.text(SLIDE_W - 3.0, 6.55, 2.45, 0.42, opts.classification, { size: 11, color: C.navySub, bold: true, align: 'center', valign: 'middle' });
   }
-  s.text(1.0, 6.62, 8, 0.3, 'データ：社内データ基盤（Cloudflare D1）より自動作成', { size: 9, color: C.navySub });
+  s.text(1.0, 6.62, 8, 0.3, 'データ：社内データ基盤（Google Cloud Firestore）より自動作成', { size: 9, color: C.navySub });
   return s;
 }
 
@@ -484,7 +484,7 @@ function peopleGrid(ctx, title, list, kind) {
 }
 
 /**
- * @param {object} report  /api/report の結果
+ * @param {object} report  buildReport() の結果
  * @param {object} opts    画面の入力
  * @param {{measure:Function, images:import('./images.js').ImageStore}} env
  */

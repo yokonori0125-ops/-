@@ -1,5 +1,5 @@
-@font-face { font-family: "BIZ UDPGothic"; src: url(/fonts/BIZUDPGothic-Regular.ttf) format("truetype"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "BIZ UDPGothic"; src: url(/fonts/BIZUDPGothic-Bold.ttf) format("truetype"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "BIZ UDPGothic"; src: url(fonts/BIZUDPGothic-Regular.ttf) format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "BIZ UDPGothic"; src: url(fonts/BIZUDPGothic-Bold.ttf) format("truetype"); font-weight: 700; font-display: swap; }
 
 :root { --ink: #1b2430; --sub: #5b6675; --line: #d5dbe3; --bg: #eef1f5; --accent: #1f4e8c; --panel: #fff; }
 * { box-sizing: border-box; }
@@ -42,3 +42,11 @@ table.list img { width: 40px; height: 50px; object-fit: cover; border-radius: 4p
 pre.log { background: #0f1e35; color: #dfe6ef; padding: 12px; border-radius: 6px; max-height: 260px; overflow: auto; white-space: pre-wrap; }
 .row { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
 .row > label { flex: 1; min-width: 200px; }
+.user { display: flex; align-items: center; gap: 14px; font-size: 13px; }
+.user span { color: #c9d4e3; }
+button.link { background: none; border: 0; padding: 0; color: #c9d4e3; text-decoration: underline; cursor: pointer; font-size: 13px; }
+.gate { display: grid; place-items: center; padding: 64px 20px; }
+.gate[hidden], main[hidden] { display: none; }
+.gate-box { max-width: 460px; display: grid; gap: 12px; text-align: center; }
+.gate-box h2 { margin: 0; font-size: 18px; }
+.gate-box p { margin: 0; color: var(--sub); line-height: 1.6; }

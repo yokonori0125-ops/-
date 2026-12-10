@@ -2,19 +2,30 @@
 // 3 つの出力（プレビュー・PPTX・PDF）が同じ切り抜き結果を使うので、見た目がそろう。
 
 export class ImageStore {
-  constructor() {
-    this.loaded = new Map(); // url -> HTMLImageElement | null
+  /** @param {(key:string)=>Promise<string|null>} resolve  画像のキーを data URL にする関数 */
+  constructor(resolve = async (k) => k) {
+    this.resolve = resolve;
+    this.loaded = new Map(); // key -> HTMLImageElement | null
     this.cache = new Map();
   }
 
-  async preload(urls) {
-    const todo = [...new Set(urls.filter((u) => u && !this.loaded.has(u)))];
-    await Promise.all(todo.map((url) => new Promise((resolve) => {
-      const img = new Image();
-      img.onload = () => { this.loaded.set(url, img); resolve(); };
-      img.onerror = () => { this.loaded.set(url, null); resolve(); };
-      img.src = url;
-    })));
+  async preload(keys) {
+    const todo = [...new Set(keys.filter((k) => k && !this.loaded.has(k)))];
+    await Promise.all(todo.map(async (key) => {
+      let src = null;
+      try {
+        src = await this.resolve(key);
+      } catch (e) {
+        console.warn('画像を読み込めません', key, e);
+      }
+      if (!src) { this.loaded.set(key, null); return; }
+      await new Promise((done) => {
+        const img = new Image();
+        img.onload = () => { this.loaded.set(key, img); done(); };
+        img.onerror = () => { this.loaded.set(key, null); done(); };
+        img.src = src;
+      });
+    }));
   }
 
   has(url) {
