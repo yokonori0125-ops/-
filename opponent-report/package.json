@@ -1,0 +1,32 @@
+{
+  "name": "opponent-report",
+  "description": "対戦相手の基礎情報を PPTX / PDF で出力する Web アプリ（Firebase Hosting + Firestore / Google Cloud）",
+  "scripts": {
+    "fonts": "node scripts/fetch-fonts.mjs",
+    "build": "node scripts/build.mjs",
+    "deploy": "node scripts/deploy.mjs",
+    "build:emulator": "node scripts/build.mjs --emulator",
+    "demo:data": "node scripts/gen-demo.mjs",
+    "demo:images": "python3 scripts/gen-demo-images.py",
+    "emulators": "firebase emulators:start --only auth,firestore,hosting --project demo-opponent-report",
+    "seed:emulator": "FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 node scripts/seed-firestore.mjs --project demo-opponent-report data/demo.json --images data/demo-images",
+    "test": "node --test tests/unit.test.mjs",
+    "test:all": "npm test && npm run build:emulator && firebase emulators:exec --only auth,firestore,hosting --project demo-opponent-report \"node tests/run-e2e.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "esbuild": "^0.28.2",
+    "firebase-admin": "^14.6.0",
+    "firebase-tools": "^15.33.0",
+    "google-auth-library": "^11.4.0"
+  },
+  "dependencies": {
+    "@pdf-lib/fontkit": "^1.1.1",
+    "firebase": "^12.19.0",
+    "harfbuzzjs": "^1.6.4",
+    "pdf-lib": "^1.17.1",
+    "pptxgenjs": "^4.0.1"
+  },
+  "private": true,
+  "type": "module"
+}

@@ -1,0 +1,154 @@
+# 対戦相手 基礎情報レポート
+
+対戦するプロサッカーチームの基礎情報（直近の戦績・監督情報・基本システム）を、画面で条件を入れて PPTX / PDF に出力する Web アプリです。
+
+- 画面：GitHub Pages（`https://yokonori0125-ops.github.io/-/`）。Firebase Hosting にも切り替えられます（後述）
+- データ基盤：Google Cloud（Firebase）— Authentication（Google ログイン）と Firestore（データ・顔写真・ロゴ）
+- データ項目の一覧と算出の定義：[docs/data-spec.md](docs/data-spec.md)
+- 同梱のデモデータ（`data/demo.json`）は架空のチーム・人物です。
+
+## 構成
+
+```
+ブラウザ（GitHub Pages の静的な画面）
+   │ Google でログイン（Firebase Authentication）
+   ▼
+Firestore（Google Cloud）……セキュリティルールで「登録メンバーだけ読める・管理者だけ書ける」
+   members/       利用できる Google アカウント（管理者 / 閲覧）
+   teams/…        チーム、試合、所属、監督のシーズン成績、所見の文章
+   people/        監督・コーチ・選手
+   competitions/  大会
+   photos/        顔写真・ロゴ（縮小して保存）
+```
+
+- サーバーはありません。集計（`src/shared/report.js`）と資料の作成はブラウザの中で行い、資料はどこにも保存しません。
+- 画面のファイル（GitHub Pages）はだれでも取得できますが、データは含みません（本番ではソースマップも載せません）。他のサイトに埋め込まれた場合は、画面側で動作を止めます（GitHub Pages では埋め込み禁止のヘッダーを付けられないため）。データは Firestore にだけあり、ルール（`firestore.rules`）で守ります。
+- 1 つの配置データ（`src/client/slides.js`）を、プレビュー（HTML）、PPTX（pptxgenjs。文字と表は編集できる形）、PDF（pdf-lib。フォントは使う文字だけ埋め込み）の 3 通りに描くので、見た目がそろいます。
+
+## 権限
+
+| 人 | できること |
+| --- | --- |
+| オーナー（GitHub のシークレット `OPPONENT_ADMIN_EMAIL`、なければ `ALLOWED_EMAIL` のアカウント） | 常に管理者。初回ログイン時に自動でメンバー登録される |
+| 管理者（members の role が admin） | データの投入・書き出し、写真・ロゴの登録、メンバーの追加・削除、レポート作成 |
+| 閲覧者（role が viewer） | レポート作成（PPTX / PDF 出力）だけ |
+| 未登録のアカウント・未ログイン | 何も読めない |
+
+オーナーのメールアドレスはリポジトリに書かず、デプロイ時にルールへ埋め込みます。ルールは `tests/rules.test.mjs` で検証しています。
+
+## 公開の手順（初回だけ）
+
+Match Lens とは別の Firebase プロジェクトを使います（同じプロジェクトに入れると、お互いのセキュリティルールを上書きしてしまうため）。
+
+1. **Firebase プロジェクトを作る**：[Firebase コンソール](https://console.firebase.google.com/) →「プロジェクトを追加」（例：`opponent-report`）。無料の Spark プランで動きます。
+2. **Google ログインを有効にする**：Authentication → 始める → ログイン方法 → Google → 有効にする → 保存。
+3. **Firestore を作る**：Firestore Database → データベースを作成 → 本番環境モード、ロケーション `asia-northeast1`（東京）。
+4. **デプロイ用のサービスアカウント鍵を作る**：[Google Cloud コンソールの IAM](https://console.cloud.google.com/iam-admin/serviceaccounts)（上部でこのプロジェクトを選ぶ）でサービスアカウントを作り、ロール **Firebase 管理者**（`roles/firebase.admin`）を付けて、「鍵」→「鍵を追加」→ JSON を発行する。ルールの反映、ログイン許可ドメインの追加、Web アプリの設定に使います。
+5. **GitHub のシークレットを登録する**：リポジトリ → Settings → Secrets and variables → Actions → New repository secret
+
+   | 名前 | 値 |
+   | --- | --- |
+   | `OPPONENT_FIREBASE_SERVICE_ACCOUNT` | 4 の JSON ファイルの中身をそのまま |
+   | `OPPONENT_FIREBASE_PROJECT_ID` | プロジェクト ID（コンソールの「プロジェクトの設定」に表示） |
+   | `OPPONENT_ADMIN_EMAIL` | オーナーの Google アカウント（省略すると Match Lens 用の `ALLOWED_EMAIL` を使う） |
+
+6. **GitHub Pages を有効にする**：リポジトリ → Settings → Pages → Build and deployment の Source を **GitHub Actions** にする（リポジトリは公開のまま。非公開のリポジトリから Pages を使うには GitHub Pro 以上が必要）。
+7. **main に反映する**：この変更を main にマージすると、GitHub Actions（`.github/workflows/opponent-report.yml`）が次を行います。
+   - テスト（単体・セキュリティルール・画面操作で PPTX / PDF を出力）
+   - Firebase の確認と設定：Firestore と Google ログインが有効か確認し、`<ユーザー名>.github.io` をログインの許可ドメインに追加し、Web アプリの設定を取得（なければ作成）
+   - Firestore のルールの反映、GitHub Pages への公開
+8. **ログインしてデータを入れる**：`https://<ユーザー名>.github.io/<リポジトリ名>/admin.html` をオーナーのアカウントで開き、JSON を投入し、写真を登録し、使う人をメンバーに追加します。
+
+以降は main にマージするたびに自動でテストと公開が行われます。
+
+### パソコンからの操作（`scripts/deploy.mjs`）
+
+GitHub Actions と同じスクリプトを、パソコンからも実行できます。必要なものは Node.js 22 以上と、手順 4 の JSON キーです。
+
+```bash
+npm ci
+npm run deploy -- --project プロジェクトID --key JSONキーの場所 --admin オーナーのメール --pages-domain yokonori0125-ops.github.io --dry-run
+```
+
+- 既定（`--target pages`）は、Firebase の確認と設定（GitHub Pages のドメインを許可ドメインに追加）、ビルド、Firestore のルールの反映までを行います。画面の GitHub Pages への公開は GitHub Actions だけが行えます。
+- `--dry-run` を付けると、ルールの反映の手前で止まります。
+- `--target hosting` にすると、GitHub を使わずに Firebase Hosting（`https://<プロジェクト ID>.web.app/`）へ画面とルールをまとめて公開します（GitHub にログインできないときの代替）。
+
+## データの投入
+
+### 管理画面（`admin.html`）
+
+1. **メンバー**：使う人の Google アカウントを「閲覧」または「管理者」で追加・削除。
+2. **データの投入**：JSON ファイルを選んで投入。誤りがあれば一覧を表示し、何も書き込みません。
+3. **顔写真・ロゴ**：チームを選ぶと所属者の一覧が出るので、行ごとに写真を登録（自動で縮小。最大 600×750 の JPEG）。
+4. 「このチームの JSON を書き出す」で現在の内容を取り出し、編集して再投入できます。
+
+### コマンド（大量の写真をまとめて入れるとき）
+
+```bash
+GOOGLE_APPLICATION_CREDENTIALS=sa.json node scripts/seed-firestore.mjs --project <プロジェクトID> team.json --images photos/
+```
+
+画像フォルダのファイル名は `<person_id>.jpg`（ロゴは `team-<team_id>.png`）。1 枚 600KB 以下。この方法はルールを通らないので、鍵の扱いに注意してください。
+
+### データ投入用 JSON
+
+```json
+{
+  "teams": [{ "id": "sample-united", "name_ja": "サンプル・ユナイテッド", "primary_color": "#B3122E" }],
+  "competitions": [{ "id": "acle-2026-27", "name_ja": "AFCチャンピオンズリーグエリート 2026/27", "short_name": "ACLE", "category": "acle" }],
+  "people": [{
+    "id": "mgr-x", "name_ja": "監督 名前", "birth_date": "1979-03-14", "nationality": "アルゼンチン",
+    "playing_position": "ボランチ", "personality": "…",
+    "coaching_career": [{ "period": "2024.7–", "team_name": "サンプル・ユナイテッド", "role_title": "監督" }]
+  }],
+  "memberships": [{ "team_id": "sample-united", "person_id": "mgr-x", "role": "manager", "title": "監督", "start_date": "2024-07-01" }],
+  "matches": [{
+    "id": "su-2026-30", "team_id": "sample-united", "competition_id": "acle-2026-27", "match_date": "2026-12-02",
+    "round_label": "リーグステージ MD6", "venue": "A", "opponent_name": "ガルフ・スターズ", "goals_for": 1, "goals_against": 1,
+    "manager_id": "mgr-x",
+    "shapes": {
+      "base": { "formation": "4-2-3-1", "positions": { "GK": "p-1", "LB": "p-3", "…": "…" } },
+      "in_possession": { "formation": "3-2-5", "positions": {} },
+      "out_of_possession": { "formation": "4-4-2", "positions": {} }
+    },
+    "substitutions": [{ "minute": 64, "out": "p-9", "in": "p-18" }]
+  }],
+  "manager_season_records": [{ "person_id": "mgr-x", "team_id": "sample-united", "season": "2025", "competition_name": "サンプル・プロリーグ", "final_rank": 2, "league_size": 20, "played": 38, "won": 22, "drawn": 9, "lost": 7, "goals_for": 64, "goals_against": 33, "points": 75 }],
+  "team_notes": [{ "team_id": "sample-united", "key": "system_summary", "body": "…" }]
+}
+```
+
+- 各行は、含めた項目だけを更新します（例：`people` に `id`・`name_ja`・`personality` だけを書けば性格だけ更新）。
+- 試合の `shapes`・`substitutions` と人物の `coaching_career` は、書いた場合は丸ごと置き換えます。
+- ID は英数字・`-`・`_`（100 文字以内）。枠コード（`positions` のキー）はフォーメーションから決まります（[docs/data-spec.md](docs/data-spec.md#match_shapes--match_positions形と配置)）。
+
+## ローカルで動かす
+
+Node.js 22 以上、Java 21 以上（Firebase エミュレーター用）、Python 3 + Pillow（デモ写真用）。
+
+```bash
+cd opponent-report
+npm install
+npm run demo:data && npm run demo:images
+npm run build:emulator
+npm run emulators          # 別のターミナルで起動したままにする（画面は http://127.0.0.1:5002/）
+npm run seed:emulator
+```
+
+エミュレーターでは Google のログイン画面の代わりにテスト用のアカウントを選べます（オーナーは `owner@example.com`）。
+
+テスト：
+
+```bash
+npm test                   # 集計・取り込み・フォーメーションの単体テスト
+npm run test:all           # 単体＋セキュリティルール＋画面操作で PPTX・PDF を出力（エミュレーターを自動で起動。他サイトへの埋め込みの拒否も確認）
+```
+
+## 補足
+
+- フォントは BIZ UDPゴシック（SIL Open Font License 1.1、ビルド時に取得して SHA-256 を照合）。PDF には使う文字だけを HarfBuzz で絞って埋め込みます。PPTX はフォント名で指定するので、Windows 10 以降は標準で同じ見た目になります。Mac などで入っていない場合は [Google Fonts](https://fonts.google.com/specimen/BIZ+UDPGothic) から入れると崩れません。
+- 費用：Firestore の無料枠（1 日 5 万読み取り・2 万書き込み）で、1 回のレポート作成はおよそ 60〜100 読み取りです。
+- 顔写真・ロゴは、利用範囲（肖像権・著作権）を確認したうえで登録してください。
+- GitHub Pages では独自のヘッダーを付けられないため、検索エンジン除外は各ページの `<meta name="robots">`、埋め込みの拒否は画面側の処理で行います。Firebase Hosting に切り替えた場合は、`firebase.json` のセキュリティヘッダーも付きます。
+- 実際のデータや写真はリポジトリに入れないでください（Firestore にだけ入れる）。GitHub Pages を無料で使うにはリポジトリを公開のままにする必要があります（ソースコードも見せたくない場合は、GitHub Pro にするか、Firebase Hosting に切り替えてリポジトリを非公開にする）。

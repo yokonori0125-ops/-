@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>データ管理｜対戦相手 基礎情報レポート</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="bar">
+    <h1>データ管理</h1>
+    <nav class="user"><span id="user-email"></span><a href="./">レポート作成へ</a><button type="button" id="btn-signout" class="link" hidden>ログアウト</button></nav>
+  </header>
+    <section id="gate" class="gate" hidden>
+    <div class="panel gate-box">
+      <h2>ログインしてください</h2>
+      <p id="gate-msg">社内の登録メンバーだけが使えます。Google アカウントでログインしてください。</p>
+      <button type="button" id="btn-signin" class="primary">Google でログイン</button>
+      <button type="button" id="btn-signout-gate" hidden>別のアカウントでログイン</button>
+    </div>
+  </section>
+  <main hidden id="main" class="admin">
+    <section class="panel">
+      <h2>メンバー</h2>
+      <p class="status">ここに登録した Google アカウントだけがログインして使えます。管理者はデータの投入とメンバーの管理もできます。</p>
+      <div class="row">
+        <label>メールアドレス（Google アカウント）
+          <input type="text" id="member-email" inputmode="email" autocomplete="off" placeholder="name@example.com">
+        </label>
+        <label>権限
+          <select id="member-role">
+            <option value="viewer">閲覧（レポート作成のみ）</option>
+            <option value="admin">管理者</option>
+          </select>
+        </label>
+        <button type="button" id="btn-add-member" class="primary">追加</button>
+      </div>
+      <p id="member-status" class="status" role="status"></p>
+      <table class="list">
+        <thead><tr><th>メールアドレス</th><th>権限</th><th>追加した人</th><th></th></tr></thead>
+        <tbody id="members"></tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>データの投入（JSON）</h2>
+      <p class="status">形式は README の「データ投入用 JSON」を参照。チーム・人物・試合などを 1 つの JSON でまとめて登録・更新します（含めた項目だけを更新）。</p>
+      <div class="row">
+        <label>JSON ファイル
+          <input type="file" id="import-file" accept="application/json,.json">
+        </label>
+        <button type="button" id="btn-import" class="primary">投入する</button>
+      </div>
+      <pre id="import-log" class="log mono" hidden></pre>
+    </section>
+
+    <section class="panel">
+      <h2>顔写真・ロゴ</h2>
+      <div class="row">
+        <label>チーム
+          <select id="team"></select>
+        </label>
+        <button type="button" id="btn-export">このチームの JSON を書き出す</button>
+        <label>チームのロゴ（PNG 推奨）
+          <input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp">
+        </label>
+      </div>
+      <p id="people-status" class="status"></p>
+      <table class="list">
+        <thead><tr><th>写真</th><th>区分</th><th>背番号</th><th>氏名</th><th>ID</th><th>写真を登録（JPEG / PNG / WebP。自動で縮小）</th></tr></thead>
+        <tbody id="people"></tbody>
+      </table>
+    </section>
+  </main>
+  <script type="module" src="js/admin.js"></script>
+</body>
+</html>

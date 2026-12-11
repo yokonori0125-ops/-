@@ -1,0 +1,10 @@
+node_modules/
+build/
+public/js/
+public/fonts/
+public/config.json
+data/demo-images/
+e2e-output/
+*.pptx
+*.pdf
+*.log

@@ -1,0 +1,61 @@
+rules_version = '2';
+
+// 対戦相手 基礎情報レポート
+// - 使えるのは、Google でログインしメールアドレスが確認済みで、members/<メールアドレス> に登録された人だけ。
+// - 「オーナー」（デプロイ時に __ADMIN_EMAIL__ へ埋め込むメールアドレス。リポジトリには書かない）は常に管理者。
+// - 管理者（role == 'admin'）はデータの投入・写真の登録・メンバーの追加と削除ができる。閲覧者（'viewer'）は読むだけ。
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function google() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    function email() { return request.auth.token.email.lower(); }
+    function isOwner() { return google() && email() == '__ADMIN_EMAIL__'; }
+    function memberPath() { return /databases/$(database)/documents/members/$(email()); }
+    function isMember() { return google() && (isOwner() || exists(memberPath())); }
+    // get() は 1 回だけ（一括書き込みは 1 リクエストあたり文書参照 20 回までのため）。未登録なら get() が失敗して拒否になる
+    function isAdmin() { return google() && (isOwner() || get(memberPath()).data.role == 'admin'); }
+
+    // メンバー（文書 ID は小文字のメールアドレス）
+    match /members/{memberEmail} {
+      allow read: if isAdmin() || (google() && email() == memberEmail);
+      allow create, update: if isAdmin()
+        && memberEmail == memberEmail.lower()
+        && memberEmail.matches('^[^@/ ]+@[^@/ ]+$')
+        && request.resource.data.keys().hasOnly(['role', 'addedAt', 'addedBy', 'note'])
+        && request.resource.data.role in ['admin', 'viewer'];
+      allow delete: if isAdmin();
+    }
+
+    // チーム・試合・所属・監督成績
+    match /teams/{teamId} {
+      allow read: if isMember();
+      allow write: if isAdmin();
+      match /{sub=**} {
+        allow read: if isMember();
+        allow write: if isAdmin();
+      }
+    }
+    match /people/{personId} {
+      allow read: if isMember();
+      allow write: if isAdmin();
+    }
+    match /competitions/{competitionId} {
+      allow read: if isMember();
+      allow write: if isAdmin();
+    }
+
+    // 顔写真・ロゴ（base64。1 件 900KB 未満）
+    match /photos/{key} {
+      allow read: if isMember();
+      allow delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['mime', 'data', 'subject', 'updated_at'])
+        && request.resource.data.mime in ['image/jpeg', 'image/png']
+        && request.resource.data.data is string
+        && request.resource.data.data.size() < 900000;
+    }
+  }
+}
