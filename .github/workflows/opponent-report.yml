@@ -1,4 +1,4 @@
-name: Opponent report — test and deploy (GitHub Pages + Firebase)
+name: Opponent report — test and deploy (Firebase Hosting)
 
 on:
   push:
@@ -57,7 +57,9 @@ jobs:
           if-no-files-found: ignore
 
   deploy:
-    name: Deploy (Firestore rules + GitHub Pages)
+    # 画面とルールを Firebase Hosting（無料の Spark プラン）に公開する。
+    # 以前の公開先（GitHub Pages）には、新しい公開先へ案内するページだけを置く。
+    name: Deploy (Firestore rules + Firebase Hosting)
     needs: test
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -99,11 +101,13 @@ jobs:
           cache: npm
           cache-dependency-path: opponent-report/package-lock.json
       - run: npm ci
-      - name: Check Firebase, authorize the Pages domain, build, deploy Firestore rules
+      - name: Check Firebase, build, deploy Firestore rules and Firebase Hosting
         run: |
           umask 077
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
-          node scripts/deploy.mjs --target pages --project "$FIREBASE_PROJECT_ID" --key "$RUNNER_TEMP/sa.json" --admin "$ADMIN_EMAIL" --database "$FIRESTORE_DATABASE_ID"
+          node scripts/deploy.mjs --target hosting --project "$FIREBASE_PROJECT_ID" --key "$RUNNER_TEMP/sa.json" --admin "$ADMIN_EMAIL" --database "$FIRESTORE_DATABASE_ID"
+      - name: Redirect page for the old GitHub Pages address
+        run: node scripts/pages-redirect.mjs build/site.json build/pages-redirect
       - name: Remove service account key
         if: always()
         run: rm -f "$RUNNER_TEMP/sa.json"
@@ -111,5 +115,5 @@ jobs:
         uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: opponent-report/public
+          path: opponent-report/build/pages-redirect
       - uses: actions/deploy-pages@v4

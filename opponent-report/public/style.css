@@ -50,3 +50,15 @@ button.link { background: none; border: 0; padding: 0; color: #c9d4e3; text-deco
 .gate-box { max-width: 460px; display: grid; gap: 12px; text-align: center; }
 .gate-box h2 { margin: 0; font-size: 18px; }
 .gate-box p { margin: 0; color: var(--sub); line-height: 1.6; }
+
+/* 公式サイトからの自動取得の状況 */
+.official { margin: -4px 0 10px; }
+.official .status { margin: 0 0 2px; }
+.official .status.busy::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #2f6feb; animation: pulse 1.2s ease-in-out infinite; vertical-align: 1px; }
+@keyframes pulse { 50% { opacity: .25; } }
+.badge { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 12px; background: #eef1f5; }
+.badge.done { background: #e6f4ea; color: #1e6b33; }
+.badge.review { background: #fff4e5; color: #8a4b00; }
+.badge.error { background: #fdecea; color: #b42318; }
+.badge.pending, .badge.running { background: #e8f0fe; color: #1a4fb5; }
+.official button.link { color: #1a4fb5; }

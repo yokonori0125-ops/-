@@ -22,7 +22,7 @@ export const NOTE_KEYS = ['system_summary', 'in_possession', 'out_of_possession'
 export const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/;
 
 const TABLES = {
-  teams: { cols: ['id', 'name_ja', 'name_en', 'short_name', 'country', 'league_name', 'primary_color', 'logo_key'], required: ['id', 'name_ja'] },
+  teams: { cols: ['id', 'name_ja', 'name_en', 'short_name', 'country', 'league_name', 'primary_color', 'logo_key', 'official_url'], required: ['id', 'name_ja'] },
   competitions: { cols: ['id', 'name_ja', 'short_name', 'category'], required: ['id', 'name_ja', 'category'] },
   people: { cols: ['id', 'name_ja', 'name_en', 'birth_date', 'nationality', 'photo_key', 'playing_position', 'playing_career', 'personality', 'coaching_career'], required: ['id', 'name_ja'] },
   memberships: { cols: ['team_id', 'person_id', 'role', 'title', 'squad_number', 'position', 'detail_position', 'start_date', 'end_date', 'sort_order'], required: ['team_id', 'person_id', 'role'] },
@@ -63,6 +63,16 @@ function clean(row, def, where, errors) {
 
 const write = (path, data) => ({ path, data, fields: Object.keys(data) });
 
+export function isHttpUrl(v) {
+  if (typeof v !== 'string' || v.length > 500) return false;
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' || u.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * @returns {{writes:{path:string,data:object,fields:string[]}[], errors:string[], warnings:string[], counts:Record<string,number>}}
  */
@@ -89,6 +99,7 @@ export function bundleToWrites(bundle) {
       switch (table) {
         case 'teams':
           if (d.primary_color != null && !/^#[0-9A-Fa-f]{6}$/.test(d.primary_color)) errors.push(`${where}: primary_color は #RRGGBB`);
+          if (d.official_url != null && !isHttpUrl(d.official_url)) errors.push(`${where}: official_url は http:// または https:// で始まる URL にしてください`);
           writes.push(write(`teams/${d.id}`, d));
           break;
         case 'competitions':

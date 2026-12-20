@@ -2,12 +2,15 @@
 import { startSession } from './session.js';
 import {
   listTeams, listRoster, importBundle, exportTeam, uploadImage, photoDataUrl,
-  listMembers, addMember, removeMember,
+  listMembers, addMember, removeMember, listIngest, requestIngest, registerOfficialTeam,
 } from './store.js';
+import { ID_RE } from '../shared/import.js';
 
 const $ = (id) => document.getElementById(id);
 const ROLE = { manager: '監督', coach: 'コーチ', staff: 'スタッフ', player: '選手' };
 const MEMBER_ROLE = { admin: '管理者', viewer: '閲覧' };
+const INGEST = { pending: '処理待ち', running: '取得中', done: '完了', review: '要確認', error: '失敗' };
+const fmt = (ts) => (ts?.toDate ? ts.toDate().toLocaleString('ja-JP', { dateStyle: 'short', timeStyle: 'short' }) : '');
 let me;
 
 function status(id, text, error = false) {
@@ -44,6 +47,58 @@ async function loadMembers() {
     tr.append(cell(m.email, 'mono'), cell(MEMBER_ROLE[m.role] || m.role), cell(m.addedBy, 'mono'), cell(btn));
     body.appendChild(tr);
   }
+}
+
+async function loadOfficial() {
+  const [teams, reqs] = await Promise.all([listTeams(), listIngest()]);
+  const body = $('official-list');
+  body.replaceChildren();
+  const official = teams.filter((t) => t.official_url);
+  for (const t of official) {
+    const r = reqs.get(t.id);
+    const tr = document.createElement('tr');
+    const link = Object.assign(document.createElement('a'), { href: t.official_url, textContent: new URL(t.official_url).hostname, target: '_blank', rel: 'noopener noreferrer' });
+    const badge = Object.assign(document.createElement('span'), { className: `badge ${r?.status || ''}`, textContent: INGEST[r?.status] || '未取得' });
+    const msg = document.createElement('div');
+    msg.textContent = r?.message || '';
+    if (r?.warnings?.length) {
+      const d = document.createElement('details');
+      d.append(Object.assign(document.createElement('summary'), { textContent: `注意 ${r.warnings.length} 件` }));
+      d.append(Object.assign(document.createElement('pre'), { className: 'log', textContent: r.warnings.join('\n') }));
+      msg.append(d);
+    }
+    const actions = document.createElement('div');
+    const busy = r && ['pending', 'running'].includes(r.status);
+    const btn = Object.assign(document.createElement('button'), { type: 'button', textContent: '今すぐ取得', disabled: busy });
+    btn.addEventListener('click', () => request(t.id, false));
+    actions.append(btn);
+    if (r?.status === 'review') {
+      const force = Object.assign(document.createElement('button'), { type: 'button', textContent: '確認して反映' });
+      force.addEventListener('click', () => {
+        if (confirm(`${t.name_ja}：「${r.message}」\nこのまま反映しますか？（公式サイトをもう一度読み、異常の検出を止めて反映します）`)) request(t.id, true);
+      });
+      actions.append(' ', force);
+    }
+    tr.append(cell(t.name_ja), cell(link), cell(badge), cell(fmt(t.official_fetched_at)), cell(msg), cell(actions));
+    body.appendChild(tr);
+  }
+  if (!official.length) {
+    const tr = document.createElement('tr');
+    const td = cell('まだ登録されていません');
+    td.colSpan = 6;
+    tr.append(td);
+    body.appendChild(tr);
+  }
+}
+
+async function request(teamId, force) {
+  try {
+    await requestIngest(teamId, { force });
+    status('official-status', '取得を依頼しました。反映まで 5〜20 分ほどかかります');
+  } catch (e) {
+    status('official-status', e.code === 'permission-denied' ? '依頼できません（処理待ち・取得中の間はできません）' : e.message, true);
+  }
+  await loadOfficial().catch(() => {});
 }
 
 async function loadTeams() {
@@ -155,8 +210,32 @@ async function init({ user }) {
     $('logo-file').value = '';
   });
 
+  $('official-url').addEventListener('change', () => {
+    if ($('official-id').value) return;
+    try {
+      const host = new URL($('official-url').value).hostname.replace(/^www\./, '');
+      $('official-id').value = host.split('.')[0].toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 60);
+    } catch { /* URL 入力中 */ }
+  });
+  $('btn-official-register').addEventListener('click', async () => {
+    const id = $('official-id').value.trim();
+    const name = $('official-name').value.trim();
+    const url = $('official-url').value.trim();
+    if (!ID_RE.test(id)) { status('official-status', 'チーム ID は英数字・-・_ で入力してください', true); return; }
+    if (!name) { status('official-status', 'チーム名を入力してください', true); return; }
+    try {
+      await registerOfficialTeam({ id, name_ja: name, official_url: url });
+      status('official-status', `${name} を登録し、取得を依頼しました。反映まで 5〜20 分ほどかかります`);
+      for (const k of ['official-id', 'official-name', 'official-url']) $(k).value = '';
+      await Promise.all([loadOfficial(), loadTeams()]);
+    } catch (e) {
+      status('official-status', e.code === 'permission-denied' ? '登録できません（処理待ち・取得中の間は依頼できません）' : e.message, true);
+    }
+  });
+
   $('team').addEventListener('change', loadPeople);
   await Promise.all([
+    loadOfficial().catch((e) => status('official-status', e.message, true)),
     loadMembers().catch((e) => status('member-status', e.message, true)),
     loadTeams().catch((e) => status('people-status', e.message, true)),
   ]);

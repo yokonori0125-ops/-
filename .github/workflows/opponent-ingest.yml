@@ -1,0 +1,98 @@
+name: Opponent report — official-site ingest (worker)
+
+# 公式サイトからチーム・選手・スタッフ・写真を取得して Firestore に登録する処理係。
+# - 5 分ごと：画面からの取得依頼（ingestRequests の status が pending）があれば処理する。依頼がなければ 1 分ほどで終わる。
+# - 毎晩 02:23（日本時間）：公式サイトが登録され、最後の取得から 7 日以上たったチームのうち、古い順に 4 件まで依頼を作って処理する。
+# 項目の取り出しは Gemini API の無料枠（シークレット GEMINI_API_KEY）。GitHub Actions（公開リポジトリ）も無料。
+# スケジュール実行は main ブランチの内容で動く。GitHub の仕様で、リポジトリに 60 日間動きがないと止まる（Actions 画面から再開できる）。
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+    - cron: '23 17 * * *'
+  workflow_dispatch:
+    inputs:
+      refresh_stale:
+        description: '古くなったチームの取得依頼も作る'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opponent-ingest
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: opponent-report
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    # 取得中のまま 30 分たった依頼は次回の確認で失敗扱いになる。それより短く打ち切る
+    timeout-minutes: 25
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.OPPONENT_FIREBASE_SERVICE_ACCOUNT }}
+      FIREBASE_PROJECT_ID: ${{ secrets.OPPONENT_FIREBASE_PROJECT_ID }}
+      FIRESTORE_DATABASE_ID: ${{ vars.OPPONENT_FIRESTORE_DATABASE_ID || 'default' }}
+      REFRESH_STALE: ${{ (github.event_name == 'schedule' && github.event.schedule == '23 17 * * *') || inputs.refresh_stale == true }}
+    steps:
+      - name: Check secrets
+        id: secrets
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ] || [ -z "$FIREBASE_PROJECT_ID" ]; then
+            # 5 分ごとに失敗通知が届かないよう、失敗にはせず止める
+            echo "::warning::OPPONENT_FIREBASE_SERVICE_ACCOUNT / OPPONENT_FIREBASE_PROJECT_ID が未登録のため、何もしません"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+        working-directory: .
+      - if: steps.secrets.outputs.ready == 'true'
+        uses: actions/checkout@v4
+      - if: steps.secrets.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - if: steps.secrets.outputs.ready == 'true'
+        id: modules
+        uses: actions/cache@v4
+        with:
+          path: opponent-report/node_modules
+          key: ingest-node-modules-${{ runner.os }}-node22-${{ hashFiles('opponent-report/package-lock.json') }}
+      - if: steps.secrets.outputs.ready == 'true' && steps.modules.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
+      - name: Write service account key
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          umask 077
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+      - name: Check requests
+        id: check
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: |
+          extra=""
+          [ "$REFRESH_STALE" = "true" ] && extra="--refresh-stale"
+          node scripts/ingest-official.mjs --project "$FIREBASE_PROJECT_ID" --database "$FIRESTORE_DATABASE_ID" --check $extra
+      - name: Install Playwright (Chromium) for pages drawn by JavaScript
+        if: steps.check.outputs.pending != '' && steps.check.outputs.pending != '0'
+        run: |
+          npm install --no-save --no-audit --no-fund playwright
+          npx playwright install --with-deps chromium
+      - name: Process requests
+        if: steps.check.outputs.pending != '' && steps.check.outputs.pending != '0'
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # 任意：使う Gemini のモデル（未設定なら安定版の最新 Flash を自動で選ぶ）
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          # 任意：GEMINI_API_KEY がないときだけ使う（従量課金）
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: node scripts/ingest-official.mjs --project "$FIREBASE_PROJECT_ID" --database "$FIRESTORE_DATABASE_ID" --process --limit 3
+      - name: Remove service account key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"
+        working-directory: .

@@ -3,7 +3,7 @@ import { buildSlides, imageUrls, SLIDE_W } from './slides.js';
 import { renderSlideHTML, FONT } from './render-html.js';
 import { canvasMeasurer } from './text.js';
 import { ImageStore } from './images.js';
-import { listTeams, loadReport as fetchReport, photoDataUrl } from './store.js';
+import { listTeams, loadReport as fetchReport, photoDataUrl, requestIngest, watchIngest, getTeam } from './store.js';
 import { startSession } from './session.js';
 
 const $ = (id) => document.getElementById(id);
@@ -14,6 +14,8 @@ let measure;
 let report = null;
 let notesTeam = null;
 let reqSeq = 0;
+let myRole = null;
+const STALE_DAYS = 7;
 
 function localToday() {
   const d = new Date();
@@ -73,9 +75,72 @@ function fitPreview() {
   }
 }
 
+// ---- 公式サイトからの自動取得 ----
+// チームを選ぶと、公式サイトが登録されていて最後の取得から 7 日以上たっていれば取得を依頼する。
+// 取得処理（GitHub Actions、5 分ごと）が終わると、この画面が自動で読み込み直す。
+let unwatch = null;
+let watchedTeam = null;
+let lastFinished = null;
+
+const STATE = {
+  pending: '公式サイトからの取得を待っています（反映まで 5〜20 分ほど）',
+  running: '公式サイトから取得しています…',
+};
+const fmt = (ts) => (ts?.toDate ? ts.toDate().toLocaleString('ja-JP', { dateStyle: 'short', timeStyle: 'short' }) : '');
+
+function showOfficial(req, team) {
+  const el = $('official-status');
+  const status = req?.status;
+  el.classList.toggle('error', status === 'error');
+  el.classList.toggle('busy', status === 'pending' || status === 'running');
+  if (status === 'pending' || status === 'running') el.textContent = STATE[status];
+  else if (status === 'error') el.textContent = `公式サイトからの取得に失敗しました：${req.message || ''}`;
+  else if (status === 'review') el.textContent = `公式サイトの取得結果に確認が必要です（管理者がデータ管理画面で確認します）：${req.message || ''}`;
+  else if (team?.official_fetched_at) el.textContent = `公式サイトから取得済み（${fmt(team.official_fetched_at)}）`;
+  else el.textContent = '公式サイトからはまだ取得していません';
+  $('btn-official').hidden = myRole !== 'admin' || status === 'pending' || status === 'running';
+}
+
+async function watchOfficial(teamId) {
+  if (watchedTeam === teamId) return;
+  unwatch?.();
+  unwatch = null;
+  watchedTeam = teamId;
+  lastFinished = null;
+  const team = await getTeam(teamId).catch(() => null);
+  if (watchedTeam !== teamId) return;
+  $('official-box').hidden = !team?.official_url;
+  if (!team?.official_url) return;
+  let first = true;
+  let current = team;
+  unwatch = watchIngest(teamId, async (req) => {
+    const finished = req?.finished_at?.toMillis?.() ?? null;
+    if (first) {
+      first = false;
+      lastFinished = finished;
+      const fetched = team.official_fetched_at?.toMillis?.() ?? 0;
+      const busy = req && ['pending', 'running', 'review'].includes(req.status);
+      if (!busy && Date.now() - fetched > STALE_DAYS * 86_400_000) {
+        // 10 分以内に別の人が依頼していればルールで拒否される（そのまま現状を表示）
+        requestIngest(teamId).catch(() => {});
+      }
+    } else if (finished && finished !== lastFinished && req.status === 'done') {
+      lastFinished = finished;
+      current = (await getTeam(teamId).catch(() => null)) || current;
+      if (watchedTeam === teamId && $('team').value === teamId) {
+        setStatus('公式サイトから取得した内容で読み込み直しています…');
+        notesTeam = null;
+        await loadReport();
+      }
+    }
+    if (watchedTeam === teamId) showOfficial(req, current);
+  }, () => { $('official-box').hidden = true; });
+}
+
 async function loadReport() {
   const team = $('team').value;
   if (!team) return;
+  watchOfficial(team);
   const seq = ++reqSeq;
   setStatus('データを読み込んでいます…');
   try {
@@ -139,7 +204,15 @@ async function exportAs(kind) {
 }
 
 async function init({ role }) {
+  myRole = role;
   $('nav-admin').hidden = role !== 'admin';
+  $('btn-official').addEventListener('click', async () => {
+    try {
+      await requestIngest($('team').value);
+    } catch (e) {
+      setStatus(e.code === 'permission-denied' ? '少し時間をおいてから再取得してください（同じチームは 10 分に 1 回まで）' : e.message, true);
+    }
+  });
   $('asOf').value = localToday();
   await Promise.all([document.fonts.load(`400 12px "${FONT}"`), document.fonts.load(`700 12px "${FONT}"`)]);
   measure = canvasMeasurer(FONT);
