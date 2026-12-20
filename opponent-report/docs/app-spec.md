@@ -26,7 +26,7 @@
 | 項目 | 状態 |
 | --- | --- |
 | 実装・テスト | 完了。main に反映済み（PR #9） |
-| 本番公開 | **未公開**。初回のデプロイが、GitHub のシークレットの値の誤りで失敗。シークレットを登録し直し、デプロイを再実行すれば公開される |
+| 本番公開 | **未公開**。初回のデプロイは、シークレットの値の誤り（解消済み）と、Firestore のデータベース ID の不一致で失敗。データベース ID を指定できるよう改修し、main への反映後に公開する |
 | 公開先（予定） | 画面：`https://yokonori0125-ops.github.io/-/`／管理画面：`https://yokonori0125-ops.github.io/-/admin.html` |
 | データ | デモデータ（架空のチーム・人物）のみ。実データは公開後に管理画面から投入 |
 
@@ -36,7 +36,7 @@
 ブラウザ（GitHub Pages の静的な画面。データは含まない）
    │ Google でログイン（Firebase Authentication）
    ▼
-Firestore（Google Cloud、東京リージョン）
+Firestore（Google Cloud、東京リージョン。データベース ID は `default`）
    ・セキュリティルールで「登録メンバーだけ読める・管理者だけ書ける」
    ・members / teams（試合・所属・成績・所見）/ people / competitions / photos
    │
@@ -49,7 +49,7 @@ Firestore（Google Cloud、東京リージョン）
 | --- | --- | --- |
 | 画面 | HTML / CSS / JavaScript（esbuild でまとめる） | `public/index.html`、`public/admin.html`、`src/client/*.js` |
 | 認証 | Firebase Authentication（Google のみ、メール確認済みのアカウントに限る） | `src/client/session.js` |
-| データ | Cloud Firestore | `firestore.rules`、`src/client/store.js` |
+| データ | Cloud Firestore（データベース ID は設定で指定。本番は `default`） | `firestore.rules`、`src/client/store.js` |
 | 取り込みの検証 | 共通モジュール（画面とコマンドで共用） | `src/shared/import.js`、`src/shared/formations.js` |
 | 集計 | 共通モジュール | `src/shared/report.js` |
 | 資料の作成 | 1 つの配置データから 3 通りに描く：HTML、pptxgenjs（文字・表は編集可）、pdf-lib（使う文字だけフォントを埋め込み） | `src/client/slides.js`、`render-html.js`、`render-pptx.js`、`render-pdf.js` |
@@ -135,6 +135,7 @@ Firestore（Google Cloud、東京リージョン）
 | --- | --- |
 | 公開の流れ | main への反映 → GitHub Actions：テスト → Firebase の確認と設定（Firestore・Google ログインの確認、ログイン許可ドメインの追加、Web アプリ設定の取得）→ ビルド → Firestore ルールの反映 → GitHub Pages に公開 |
 | 必要なシークレット | `OPPONENT_FIREBASE_SERVICE_ACCOUNT`（サービスアカウント鍵の JSON の中身）、`OPPONENT_FIREBASE_PROJECT_ID`、`OPPONENT_ADMIN_EMAIL` |
+| 変数（任意） | `OPPONENT_FIRESTORE_DATABASE_ID`：Firestore のデータベース ID（未設定なら `default`） |
 | 代替の公開先 | `scripts/deploy.mjs --target hosting` で Firebase Hosting に公開 |
 | テスト | 単体（集計・取り込み・フォーメーション）、セキュリティルール、画面操作（エミュレーター上で取り込み → PPTX・PDF 出力、埋め込み防止、ヘッダー） |
 | 費用 | Firestore の無料枠内（1 回のレポート作成でおよそ 60〜100 読み取り） |
