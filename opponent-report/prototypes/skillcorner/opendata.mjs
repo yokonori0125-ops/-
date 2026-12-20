@@ -4,12 +4,13 @@
 // 取得したデータはリポジトリに入れない（.cache/ は .gitignore 済み）
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { Readable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
 import { createShapeEstimator, parseCsv, jsonLines, classify } from './shapes.mjs';
 import { eventPositions, buildRolePrior, rolePositions, inPossessionShape, outOfPossessionStructure, xStd, ALPHA } from './estimate.mjs';
 
 const RAW = 'https://raw.githubusercontent.com/SkillCorner/opendata/master/data';
 const MEDIA = 'https://media.githubusercontent.com/media/SkillCorner/opendata/master/data';
-export const OD_DIR = new URL('./.cache/opendata/', import.meta.url).pathname;
+export const OD_DIR = fileURLToPath(new URL('./.cache/opendata/', import.meta.url)); // 日本語や空白を含むパスでも壊さない
 
 async function text(u) { const r = await fetch(u); if (!r.ok) throw new Error(`${r.status} ${u}`); return r.text(); }
 
@@ -89,7 +90,7 @@ function compare() {
   console.log(`| defensive_structure の最頻値 | ${cv('oop', (c) => { const d = outOfPossessionStructure(c.match, c.events, c.team); return d.dist[0] && { tpl: d.dist[0].shape }; })} |`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) { // 直接実行されたときだけ（poc.mjs からの import では動かさない）
   const cmd = process.argv[2];
   if (cmd === 'truth') await buildTruth();
   else if (cmd === 'compare') compare();
