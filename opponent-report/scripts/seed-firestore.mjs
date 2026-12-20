@@ -1,7 +1,8 @@
 // JSON バンドルと画像フォルダを Firestore に一括投入する（firebase-admin。ルールを通らないので取り扱い注意）。
 //
 //   エミュレーター: FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 node scripts/seed-firestore.mjs --project demo-opponent-report data/demo.json --images data/demo-images
-//   本番:           GOOGLE_APPLICATION_CREDENTIALS=sa.json node scripts/seed-firestore.mjs --project <プロジェクトID> team.json --images photos/
+//   本番:           GOOGLE_APPLICATION_CREDENTIALS=sa.json node scripts/seed-firestore.mjs --project <プロジェクトID> --database <データベースID> team.json --images photos/
+//                   （--database を省略すると環境変数 FIRESTORE_DATABASE_ID、なければ (default)）
 //
 // 画像フォルダのファイル名は <person_id>.(jpg|png)。チームのロゴは team-<team_id>.png。1 枚 600KB 以下。
 import { readFileSync, readdirSync } from 'node:fs';
@@ -14,15 +15,16 @@ const args = process.argv.slice(2);
 const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
 const projectId = opt('--project') || process.env.GCLOUD_PROJECT;
 const imagesDir = opt('--images');
-const file = args.find((a, i) => !a.startsWith('--') && !['--images', '--project'].includes(args[i - 1]));
+const databaseId = opt('--database') || process.env.FIRESTORE_DATABASE_ID || '(default)';
+const file = args.find((a, i) => !a.startsWith('--') && !['--images', '--project', '--database'].includes(args[i - 1]));
 if (!file || !projectId) {
-  console.error('使い方: node scripts/seed-firestore.mjs --project <ID> <bundle.json> [--images <dir>]');
+  console.error('使い方: node scripts/seed-firestore.mjs --project <ID> [--database <ID>] <bundle.json> [--images <dir>]');
   process.exit(2);
 }
-console.log(`投入先: ${process.env.FIRESTORE_EMULATOR_HOST ? `エミュレーター ${process.env.FIRESTORE_EMULATOR_HOST}` : `本番 ${projectId}`}`);
+console.log(`投入先: ${process.env.FIRESTORE_EMULATOR_HOST ? `エミュレーター ${process.env.FIRESTORE_EMULATOR_HOST}` : `本番 ${projectId}`}（データベース ${databaseId}）`);
 
 initializeApp({ projectId });
-const db = getFirestore();
+const db = databaseId === '(default)' ? getFirestore() : getFirestore(databaseId);
 const bundle = JSON.parse(readFileSync(resolve(file), 'utf8'));
 const { writes, errors, warnings, counts } = bundleToWrites(bundle);
 for (const w of warnings) console.warn('注意:', w);

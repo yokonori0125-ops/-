@@ -21,7 +21,8 @@ export async function initFirebase() {
   const cfg = await res.json();
   const app = initializeApp(cfg.firebase);
   auth = getAuth(app);
-  db = getFirestore(app);
+  // データベース ID が (default) 以外のときは config.json の firestoreDatabaseId で指定する
+  db = cfg.firestoreDatabaseId ? getFirestore(app, cfg.firestoreDatabaseId) : getFirestore(app);
   if (cfg.emulator) {
     emulator = true;
     connectAuthEmulator(auth, cfg.emulator.auth, { disableWarnings: true });
