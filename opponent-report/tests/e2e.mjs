@@ -102,6 +102,15 @@ async function signIn(page, url, email) {
   await page.selectOption('#member-role', 'admin');
   await page.click('#btn-add-member');
   await page.waitForFunction(() => document.querySelector('#members').textContent.includes('admin2@example.com'));
+  // 公式サイトからの自動取得：チームを登録すると取得依頼ができる（ID は URL から提案される）
+  await page.fill('#official-url', 'https://www.testclub.example.jp/');
+  await page.dispatchEvent('#official-url', 'change');
+  assert.equal(await page.inputValue('#official-id'), 'testclub');
+  await page.fill('#official-name', 'テストクラブ');
+  await page.click('#btn-official-register');
+  await page.waitForFunction(() => /取得を依頼しました|できません|失敗/.test(document.querySelector('#official-status').textContent));
+  assert.match(await page.textContent('#official-status'), /テストクラブ を登録し、取得を依頼しました/);
+  await page.waitForFunction(() => document.querySelector('#official-list').textContent.includes('処理待ち'));
   await page.context().close();
 }
 
@@ -155,6 +164,12 @@ let count;
   const pdf = await PDFDocument.load(readFileSync(await exportFile('#btn-pdf', 'pdf')));
   console.log(`pdf: ${pdf.getPageCount()} pages`);
   assert.equal(pdf.getPageCount(), count);
+
+  // 公式サイトが登録されたチームを選ぶと、取得の状況が出る（閲覧者には再取得のボタンは出ない）
+  assert.equal(await page.isVisible('#official-box'), false);
+  await page.selectOption('#team', 'testclub');
+  await page.waitForFunction(() => document.querySelector('#official-status').textContent.includes('取得を待っています'));
+  assert.equal(await page.isVisible('#btn-official'), false);
 
   await page.goto(`${BASE}admin.html`);
   await page.waitForFunction(() => document.querySelector('#gate-msg')?.textContent.includes('管理者だけ'));

@@ -53,6 +53,7 @@ Match Lens とは別の Firebase プロジェクトを使います（同じプ�
    | `OPPONENT_FIREBASE_SERVICE_ACCOUNT` | 4 の JSON ファイルの中身をそのまま |
    | `OPPONENT_FIREBASE_PROJECT_ID` | プロジェクト ID（コンソールの「プロジェクトの設定」に表示） |
    | `OPPONENT_ADMIN_EMAIL` | オーナーの Google アカウント（省略すると Match Lens 用の `ALLOWED_EMAIL` を使う） |
+   | `ANTHROPIC_API_KEY` | 公式サイトからの自動取得で使う Claude API のキー（自動取得を使うときだけ。下記「公式サイトからの自動取得」） |
 
    変数（任意）：同じ画面の **Variables** タブ → New repository variable
 
@@ -91,6 +92,20 @@ npm run deploy -- --project プロジェクトID --key JSONキーの場所 --adm
 2. **データの投入**：JSON ファイルを選んで投入。誤りがあれば一覧を表示し、何も書き込みません。
 3. **顔写真・ロゴ**：チームを選ぶと所属者の一覧が出るので、行ごとに写真を登録（自動で縮小。最大 600×750 の JPEG）。
 4. 「このチームの JSON を書き出す」で現在の内容を取り出し、編集して再投入できます。
+
+### 公式サイトからの自動取得
+
+チーム・監督・コーチ・選手の基本情報と顔写真・エンブレムを、各クラブの公式サイトから取得して登録します（詳細は [docs/app-spec.md の 4-3](docs/app-spec.md#4-3-公式サイトからの自動取得)）。
+
+1. **準備（初回だけ）**：[Claude Console](https://platform.claude.com/) で API キーを発行し、GitHub のリポジトリの Settings → Secrets and variables → Actions → **New repository secret** で、名前 `ANTHROPIC_API_KEY` として登録する（チャットやファイルには貼らない）。
+2. **チームの登録**：管理画面の「公式サイトからの自動取得」で、公式サイトの URL・チーム名・チーム ID を入れて「登録して取得」。
+3. **反映**：GitHub Actions（`.github/workflows/opponent-ingest.yml`）が 5 分ごとに依頼を確認し、5〜20 分ほどで登録されます。レポート作成画面でそのチームを開いていれば、自動で読み込み直します。
+4. **更新**：最後の取得から 7 日たつと、チームを選んだときと毎晩 02:23 に取り直します。管理者は「今すぐ取得」でいつでも取り直せます。
+
+- 手で入れた項目（JSON 投入・写真の登録）は上書きしません。自動取得が入れた項目だけを更新します。
+- 選手が 11 人未満、または前回の半分未満に減ったときは「要確認」で止まります。結果を確認して「確認して反映」を押してください。
+- 失敗したときは、管理画面のメッセージと、GitHub の Actions 画面の「Opponent report — official-site ingest」の記録を確認してください。
+- 手元で試す：`GOOGLE_APPLICATION_CREDENTIALS=sa.json ANTHROPIC_API_KEY=… node scripts/ingest-official.mjs --project <プロジェクトID> --database <データベースID> --process`（`--check` で処理待ちの件数だけ確認）。
 
 ### コマンド（大量の写真をまとめて入れるとき）
 
@@ -157,7 +172,7 @@ npm run test:all           # 単体＋セキュリティルール＋画面操作
 ## 補足
 
 - フォントは BIZ UDPゴシック（SIL Open Font License 1.1、ビルド時に取得して SHA-256 を照合）。PDF には使う文字だけを HarfBuzz で絞って埋め込みます。PPTX はフォント名で指定するので、Windows 10 以降は標準で同じ見た目になります。Mac などで入っていない場合は [Google Fonts](https://fonts.google.com/specimen/BIZ+UDPGothic) から入れると崩れません。
-- 費用：Firestore の無料枠（1 日 5 万読み取り・2 万書き込み）で、1 回のレポート作成はおよそ 60〜100 読み取りです。
+- 費用：Firestore の無料枠（1 日 5 万読み取り・2 万書き込み）で、1 回のレポート作成はおよそ 60〜100 読み取りです。公式サイトからの自動取得は、GitHub Actions（公開リポジトリは無料）と Firestore の無料枠に収まります。Claude API だけは従量課金です（1 チームの取得でおよそ数十円〜150 円程度、7 日ごと）。
 - 顔写真・ロゴは、利用範囲（肖像権・著作権）を確認したうえで登録してください。
 - GitHub Pages では独自のヘッダーを付けられないため、検索エンジン除外は各ページの `<meta name="robots">`、埋め込みの拒否は画面側の処理で行います。Firebase Hosting に切り替えた場合は、`firebase.json` のセキュリティヘッダーも付きます。
 - 実際のデータや写真はリポジトリに入れないでください（Firestore にだけ入れる）。GitHub Pages を無料で使うにはリポジトリを公開のままにする必要があります（ソースコードも見せたくない場合は、GitHub Pro にするか、Firebase Hosting に切り替えてリポジトリを非公開にする）。

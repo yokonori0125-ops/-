@@ -122,3 +122,132 @@ test('折り返しと文字サイズの調整', () => {
   assert.deepEqual(wrapText('あいう。', (3 * 10) / 72, measure, 10), ['あいう。']); // 行頭禁則
   assert.ok(fitSize('あいうえおかきくけこ', 1, 0.2, measure, { max: 14, min: 6, maxLines: 1 }) <= 7.2);
 });
+
+// ---- 公式サイトからの自動取得 ----
+import { htmlToText, parseRobots } from '../src/ingest/html.mjs';
+import { planIngest, canWrite, personIdFor, sameSite, normName } from '../src/ingest/plan.mjs';
+import { publicUrl } from '../src/ingest/photos.mjs';
+
+test('HTML を読み取り用のテキストにする（画像・リンク・埋め込み JSON を残す）', () => {
+  const html = `<html><head><title>Club &amp; Co</title><script>alert(1)</script>
+    <script type="application/ld+json">{"@type":"SportsTeam","name":"Club"}</script><style>p{}</style></head>
+    <body><a href="/squad/">選手一覧</a><img data-src="/img/p1.jpg" src="data:," alt="山田 太郎">
+    <div style="background-image:url('/img/p2.png')"></div><p>背番号&nbsp;10</p></body></html>`;
+  const r = htmlToText(html, 'https://club.example.jp/top/');
+  assert.equal(r.title, 'Club & Co');
+  assert.deepEqual(r.links, [{ text: '選手一覧', url: 'https://club.example.jp/squad/' }]);
+  assert.deepEqual(r.images, ['https://club.example.jp/img/p1.jpg', 'https://club.example.jp/img/p2.png']);
+  assert.match(r.text, /\[IMG alt="山田 太郎" src="https:\/\/club\.example\.jp\/img\/p1\.jpg"\]/);
+  assert.match(r.text, /背番号 10/);
+  assert.match(r.text, /\[EMBEDDED DATA\]\n\{"@type":"SportsTeam"/);
+  assert.ok(!r.text.includes('alert(1)'));
+});
+
+test('robots.txt：自分向けの指定を優先し、最も長い一致で判定する', () => {
+  const allowed = parseRobots(`User-agent: *\nDisallow: /\n\nUser-agent: OpponentReportBot\nDisallow: /private\nAllow: /private/squad$\n`);
+  assert.equal(allowed('/squad'), true);
+  assert.equal(allowed('/private/x'), false);
+  assert.equal(allowed('/private/squad'), true);
+  const all = parseRobots('User-agent: *\nDisallow: /admin\nDisallow:\n');
+  assert.equal(all('/admin/a'), false);
+  assert.equal(all('/team'), true);
+  assert.equal(parseRobots('')('/anything'), true);
+});
+
+test('取得してよい URL・同じサイトの判定', () => {
+  assert.equal(publicUrl('https://club.example.jp/a.jpg'), true);
+  for (const u of ['http://localhost/a', 'http://127.0.0.1/a', 'http://10.0.0.1/', 'http://192.168.1.2/', 'http://169.254.169.254/', 'http://[::1]/', 'file:///etc/passwd', 'ftp://x/y', 'http://metadata.internal/']) {
+    assert.equal(publicUrl(u), false, u);
+  }
+  assert.equal(publicUrl('http://127.0.0.1/a', { allowPrivate: true }), true);
+  assert.equal(sameSite('https://www.club.jp/squad', 'https://club.jp/'), true);
+  assert.equal(sameSite('https://img.club.jp/a', 'https://www.club.jp/'), true);
+  assert.equal(sameSite('https://evil.example/club.jp', 'https://club.jp/'), false);
+});
+
+const squad = (n, extra = {}) => Array.from({ length: n }, (_, i) => ({
+  role: 'player', title: null, name_en: `Player ${String.fromCharCode(65 + i)}`, name_local: null, name_ja: `選手${i + 1}`,
+  squad_number: i + 1, position: ['GK', 'DF', 'MF', 'FW'][i % 4], detail_position: null, birth_date: '2000-01-01',
+  nationality: 'Japan', photo_url: `https://club.jp/p${i}.jpg`, source_url: 'https://club.jp/squad', ...extra,
+}));
+const extracted = (people, team = {}) => ({
+  team: { name_ja: 'クラブ', name_en: 'Club FC', short_name: 'CLB', country: 'Japan', league_name: 'J1', primary_color: '#aa0000', crest_url: 'https://club.jp/crest.png', ...team },
+  people: [{ role: 'manager', title: '監督', name_en: 'Coach Boss', name_local: null, name_ja: 'ボス', squad_number: null, position: null, detail_position: null, birth_date: '1970-05-05', nationality: 'Spain', photo_url: null, source_url: 'https://club.jp/staff' }, ...people],
+  missing: [],
+});
+const none = { team: null, roster: [], people: new Map() };
+
+test('自動取得：新しいチームはすべて書き、写真の取得を予定する', () => {
+  const r = planIngest({ teamId: 'club', extracted: extracted(squad(12)), existing: none, today: '2026-12-20' });
+  assert.deepEqual(r.anomalies, []);
+  assert.equal(r.summary.players, 12);
+  assert.equal(r.summary.managers, 1);
+  assert.equal(r.bundle.teams[0].primary_color, '#AA0000');
+  assert.equal(r.bundle.people.length, 13);
+  assert.equal(r.bundle.people[1].id, 'club-player-a');
+  assert.equal(r.photoJobs.filter((j) => j.kind === 'person').length, 12);
+  assert.ok(r.photoJobs.some((j) => j.kind === 'logo'));
+  assert.ok(r.auto.get('teams/club/roster/club-player-a__player').created);
+  const { errors } = bundleToWrites(r.bundle);
+  assert.deepEqual(errors, []);
+});
+
+test('自動取得：手で入れた項目は上書きせず、自動で入れた項目だけ更新する', () => {
+  const team = { id: 'club', name_ja: '手入力の名前', name_en: 'Old', auto: { fields: ['name_en'] } };
+  assert.equal(canWrite(team, 'name_ja'), false);
+  assert.equal(canWrite(team, 'name_en'), true);
+  assert.equal(canWrite(team, 'country'), true);
+  const people = new Map([['club-player-a', { id: 'club-player-a', name_ja: '手入力', name_en: 'Player A', photo_key: 'manual', auto: { fields: ['birth_date'] } }]]);
+  const roster = [{ team_id: 'club', person_id: 'club-player-a', role: 'player', squad_number: 99 }];
+  const r = planIngest({ teamId: 'club', extracted: extracted(squad(12)), existing: { team, roster, people }, today: '2026-12-20' });
+  assert.equal(r.bundle.teams[0].name_ja, undefined);
+  assert.equal(r.bundle.teams[0].name_en, 'Club FC');
+  const pa = r.bundle.people.find((p) => p.id === 'club-player-a');
+  assert.equal(pa.name_ja, undefined);
+  assert.equal(pa.birth_date, '2000-01-01');
+  assert.ok(!r.photoJobs.some((j) => j.id === 'club-player-a'), '手で登録した写真は取り直さない');
+  const ma = r.bundle.memberships.find((m) => m.person_id === 'club-player-a');
+  assert.equal(ma.squad_number, undefined, '手で入れた背番号は残す');
+  assert.equal(r.auto.get('teams/club/roster/club-player-a__player')?.created ?? false, false);
+});
+
+test('自動取得：既存の人物は名前で見つけて同じ ID を使う', () => {
+  const people = new Map([['legacy-id', { id: 'legacy-id', name_ja: '選手1', name_en: 'player  a' }]]);
+  const roster = [{ team_id: 'club', person_id: 'legacy-id', role: 'player' }];
+  const r = planIngest({ teamId: 'club', extracted: extracted(squad(12)), existing: { team: null, roster, people }, today: '2026-12-20' });
+  assert.ok(r.bundle.people.some((p) => p.id === 'legacy-id'));
+  assert.ok(!r.bundle.people.some((p) => p.id === 'club-player-a'));
+  assert.equal(normName('Müller-Wohlfahrt'), normName('muller wohlfahrt'));
+  assert.equal(personIdFor('club', { name_en: 'José Ángel' }), 'club-jose-angel');
+  assert.match(personIdFor('club', { name_ja: '山田' }), /^club-p[0-9a-z]+$/);
+});
+
+test('自動取得：選手が少なすぎる・急に減ったら要確認。force なら反映', () => {
+  const few = planIngest({ teamId: 'club', extracted: extracted(squad(5)), existing: none, today: '2026-12-20' });
+  assert.equal(few.anomalies.length, 1);
+  const forced = planIngest({ teamId: 'club', extracted: extracted(squad(5)), existing: none, today: '2026-12-20', force: true });
+  assert.deepEqual(forced.anomalies, []);
+  assert.match(forced.warnings[0], /確認のうえ反映/);
+
+  const prev = squad(30);
+  const roster = prev.map((p) => ({ team_id: 'club', person_id: personIdFor('club', p), role: 'player', auto: { created: true, fields: [] } }));
+  const people = new Map(prev.map((p) => [personIdFor('club', p), { id: personIdFor('club', p), name_ja: p.name_ja, name_en: p.name_en }]));
+  const drop = planIngest({ teamId: 'club', extracted: extracted(squad(12)), existing: { team: null, roster, people }, today: '2026-12-20' });
+  assert.ok(drop.anomalies.some((a) => a.includes('30 人から 12 人')));
+});
+
+test('自動取得：自動で作った所属が消えたら退団扱い、手で作った所属はそのまま', () => {
+  const s = squad(13);
+  const ids = s.map((p) => personIdFor('club', p));
+  const roster = [
+    ...ids.map((id) => ({ team_id: 'club', person_id: id, role: 'player', auto: { created: true, fields: [] } })),
+    { team_id: 'club', person_id: 'manual-guy', role: 'player' },
+  ];
+  const people = new Map(s.map((p, i) => [ids[i], { id: ids[i], name_ja: p.name_ja, name_en: p.name_en }]));
+  people.set('manual-guy', { id: 'manual-guy', name_ja: '手入力' });
+  const r = planIngest({ teamId: 'club', extracted: extracted(s.slice(0, 12)), existing: { team: null, roster, people }, today: '2026-12-20' });
+  assert.equal(r.summary.departed, 1);
+  const gone = r.bundle.memberships.find((m) => m.person_id === ids[12]);
+  assert.equal(gone.end_date, '2026-12-20');
+  assert.ok(!r.bundle.memberships.some((m) => m.person_id === 'manual-guy'));
+});

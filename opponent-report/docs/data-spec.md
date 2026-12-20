@@ -45,6 +45,7 @@
 | team_notes | `teams/{team_id}` の `notes.<key>` | — |
 | （画像） | `photos/{key}` | `{ mime, data（base64）, subject, updated_at }` |
 | （利用者） | `members/{メールアドレス（小文字）}` | `{ role: 'admin' / 'viewer', addedAt, addedBy }` |
+| （公式サイトからの取得依頼） | `ingestRequests/{team_id}` | 下記「自動取得の記録」 |
 
 - 取り込みは、JSON に書いた項目だけを更新します（他の項目は残る）。`shapes`・`substitutions`・`coaching_career` は書いた場合は丸ごと置き換え。
 - 削除は Firebase コンソールで行います（取り込みでは削除しない）。
@@ -60,6 +61,28 @@
 | country / league_name |  | 国、所属リーグ | — |
 | primary_color |  | チームカラー（資料のアクセント色。白地で読みにくい色は自動で濃くする） | `#B3122E` |
 | logo_key |  | ロゴの画像キー（管理画面で登録すると自動設定） | `t_sample-united_m1x2y3` |
+| official_url |  | 公式サイトの URL（登録すると自動取得の対象になる） | `https://www.example-fc.jp/` |
+| official_fetched_at / official_status |  | 最後に自動取得した日時と結果（処理係が書く。JSON では入れない） | — |
+
+#### 自動取得の記録（teams・people・roster の各文書に付く `auto`）
+
+| 項目 | 内容 |
+| --- | --- |
+| auto.fields | 自動取得が入れた項目の名前。次回の自動取得はここにある項目と空の項目だけを書き換える。管理画面の JSON 投入・写真の登録で書いた項目はここから外れ、以後は上書きされない |
+| auto.created | 自動取得で作った所属（roster）。公式サイトから消えたら `end_date` に取得日が入る |
+| auto.fetched_at / auto.source_url | 最後に取得した日時と、読んだページの URL |
+| auto.photo_url / auto.crest_url | 取得した写真・エンブレムの元の URL（変わったときだけ取り直す） |
+
+書き出し（管理画面）では `auto`・`official_fetched_at`・`official_status` は出力しません。
+
+#### 取得依頼（`ingestRequests/{team_id}`）
+
+| 項目 | 書く人 | 内容 |
+| --- | --- | --- |
+| team_id, requested_by, requested_at | 画面（メンバー） | 依頼したチーム・人・日時 |
+| status | 画面は `pending` のみ。以降は処理係 | `pending`（処理待ち）→ `running`（取得中）→ `done`（完了）／`review`（要確認）／`error`（失敗） |
+| force | 画面（管理者のみ） | 要確認の内容を確認のうえ反映する |
+| message, warnings, summary, usage, pages, started_at, finished_at, run_url | 処理係 | 結果の説明、注意点（最大 40 件）、件数、Claude の使用量、読んだページ、GitHub Actions の実行記録 |
 
 ### competitions（大会）
 

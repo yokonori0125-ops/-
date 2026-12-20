@@ -44,6 +44,28 @@
     </section>
 
     <section class="panel">
+      <h2>公式サイトからの自動取得</h2>
+      <p class="status">チームの公式サイトを登録すると、チーム情報・監督・コーチ・選手（背番号・ポジション・生年月日・国籍）と顔写真・エンブレムを自動で取り込みます。取得は 5 分ごとに確認され、反映まで 5〜20 分ほどかかります。登録後は 7 日ごとに自動で更新します。手で入れた項目（JSON の投入・写真の登録）は上書きしません。</p>
+      <div class="row">
+        <label>チーム ID（英数字・-・_）
+          <input type="text" id="official-id" autocomplete="off" placeholder="例 ulsan-hd" maxlength="100">
+        </label>
+        <label>チーム名（日本語）
+          <input type="text" id="official-name" autocomplete="off" placeholder="例 蔚山HD" maxlength="100">
+        </label>
+        <label>公式サイトの URL（選手一覧のページでも可）
+          <input type="url" id="official-url" autocomplete="off" placeholder="https://" maxlength="500">
+        </label>
+        <button type="button" id="btn-official-register" class="primary">登録して取得</button>
+      </div>
+      <p id="official-status" class="status" role="status"></p>
+      <table class="list">
+        <thead><tr><th>チーム</th><th>公式サイト</th><th>状態</th><th>最終取得</th><th>メッセージ</th><th></th></tr></thead>
+        <tbody id="official-list"></tbody>
+      </table>
+    </section>
+
+    <section class="panel">
       <h2>データの投入（JSON）</h2>
       <p class="status">形式は README の「データ投入用 JSON」を参照。チーム・人物・試合などを 1 つの JSON でまとめて登録・更新します（含めた項目だけを更新）。</p>
       <div class="row">

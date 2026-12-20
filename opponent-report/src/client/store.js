@@ -6,7 +6,7 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, setDoc, deleteDoc, collection,
-  query, where, orderBy, limit, writeBatch, serverTimestamp,
+  query, where, orderBy, limit, writeBatch, serverTimestamp, onSnapshot, arrayRemove,
 } from 'firebase/firestore';
 import { buildReport } from '../shared/report.js';
 import { bundleToWrites, ID_RE } from '../shared/import.js';
@@ -14,6 +14,7 @@ import { bundleToWrites, ID_RE } from '../shared/import.js';
 let auth;
 let db;
 let emulator = false;
+let myEmail = null;
 
 export async function initFirebase() {
   const res = await fetch('config.json', { cache: 'no-store' });
@@ -53,6 +54,7 @@ export const signOut = () => fbSignOut(auth);
  */
 export async function accessOf(user) {
   const email = user.email.toLowerCase();
+  myEmail = email;
   const ref = doc(db, 'members', email);
   try {
     const snap = await getDoc(ref);
@@ -149,7 +151,9 @@ export async function importBundle(bundle, onProgress = () => {}) {
   for (let i = 0; i < writes.length; i += CHUNK) {
     const batch = writeBatch(db);
     for (const w of writes.slice(i, i + CHUNK)) {
-      batch.set(doc(db, w.path), { ...w.data, updated_at: serverTimestamp() }, { mergeFields: [...w.fields, 'updated_at'] });
+      // 手で入れた項目は、公式サイトからの自動取得で上書きしないよう auto.fields から外す
+      const data = { ...w.data, updated_at: serverTimestamp(), auto: { fields: arrayRemove(...w.fields) } };
+      batch.set(doc(db, w.path), data, { mergeFields: [...w.fields, 'updated_at', 'auto.fields'] });
     }
     await batch.commit();
     onProgress(Math.min(writes.length, i + CHUNK), writes.length);
@@ -160,7 +164,8 @@ export async function importBundle(bundle, onProgress = () => {}) {
 export async function exportTeam(teamId) {
   const teamSnap = await getDoc(doc(db, 'teams', teamId));
   if (!teamSnap.exists()) throw new Error('チームが見つかりません');
-  const strip = ({ updated_at, ...rest }) => Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== null && v !== undefined));
+  // 自動取得の管理情報は書き出さない（再投入できる形にする）
+  const strip = ({ updated_at, auto, official_fetched_at, official_status, ...rest }) => Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== null && v !== undefined));
   const { notes = {}, ...team } = strip(teamSnap.data());
   const [rosterSnap, matchSnap, recordSnap, compSnap] = await Promise.all([
     getDocs(collection(db, 'teams', teamId, 'roster')),
@@ -233,10 +238,42 @@ export async function uploadImage(kind, id, file) {
   const key = `${kind === 'logo' ? 't' : 'p'}_${id}_${Date.now().toString(36)}`;
   const batch = writeBatch(db);
   batch.set(doc(db, 'photos', key), { mime, data, subject: `${kind}:${id}`, updated_at: serverTimestamp() });
-  batch.set(ref, { [field]: key, updated_at: serverTimestamp() }, { merge: true });
+  batch.set(ref, { [field]: key, auto: { fields: arrayRemove(field) }, updated_at: serverTimestamp() }, { merge: true });
   if (old && old !== key && ID_RE.test(old)) batch.delete(doc(db, 'photos', old));
   await batch.commit();
   return { key, dataUrl: `data:${mime};base64,${data}` };
+}
+
+// ---- 公式サイトからの自動取得 ----
+
+/** 取得を依頼する（取得処理は GitHub Actions が 5 分ごとに確認して実行する） */
+export async function requestIngest(teamId, { force = false } = {}) {
+  if (!ID_RE.test(teamId)) throw new Error('チームが不正です');
+  await setDoc(doc(db, 'ingestRequests', teamId), {
+    team_id: teamId, status: 'pending', requested_by: myEmail, requested_at: serverTimestamp(), ...(force ? { force: true } : {}),
+  });
+}
+
+/** 取得の状況を見張る。cb(依頼の内容 | null) */
+export function watchIngest(teamId, cb, onError = () => {}) {
+  return onSnapshot(doc(db, 'ingestRequests', teamId), (s) => cb(s.exists() ? s.data() : null), onError);
+}
+
+export async function getTeam(teamId) {
+  const s = await getDoc(doc(db, 'teams', teamId));
+  return s.exists() ? s.data() : null;
+}
+
+export async function listIngest() {
+  const snap = await getDocs(collection(db, 'ingestRequests'));
+  return new Map(snap.docs.map((d) => [d.id, d.data()]));
+}
+
+/** 公式サイトの URL を登録（または変更）して、取得を依頼する */
+export async function registerOfficialTeam({ id, name_ja, official_url }) {
+  const r = await importBundle({ teams: [{ id, name_ja, official_url }] });
+  if (!r.ok) throw new Error(r.errors.join(' / '));
+  await requestIngest(id);
 }
 
 export async function listMembers() {
