@@ -43,6 +43,8 @@ Match Lens とは別の Firebase プロジェクトを使います（同じプ�
 1. **Firebase プロジェクトを作る**：[Firebase コンソール](https://console.firebase.google.com/) →「プロジェクトを追加」（例：`opponent-report`）。無料の Spark プランで動きます。
 2. **Google ログインを有効にする**：Authentication → 始める → ログイン方法 → Google → 有効にする → 保存。
 3. **Firestore を作る**：Firestore Database → データベースを作成 → 本番環境モード、ロケーション `asia-northeast1`（東京）。
+   - データベース ID は既定の `(default)` を推奨します（Firestore の無料枠は `(default)` だけが対象）。
+   - それ以外の ID のデータベースを使う場合は、ID を GitHub の変数で指定します（手順 5 の下の表）。このリポジトリの本番は ID `default`（かっこなし）を使う設定です。
 4. **デプロイ用のサービスアカウント鍵を作る**：[Google Cloud コンソールの IAM](https://console.cloud.google.com/iam-admin/serviceaccounts)（上部でこのプロジェクトを選ぶ）でサービスアカウントを作り、ロール **Firebase 管理者**（`roles/firebase.admin`）を付けて、「鍵」→「鍵を追加」→ JSON を発行する。ルールの反映、ログイン許可ドメインの追加、Web アプリの設定に使います。
 5. **GitHub のシークレットを登録する**：リポジトリ → Settings → Secrets and variables → Actions → New repository secret
 
@@ -51,6 +53,12 @@ Match Lens とは別の Firebase プロジェクトを使います（同じプ�
    | `OPPONENT_FIREBASE_SERVICE_ACCOUNT` | 4 の JSON ファイルの中身をそのまま |
    | `OPPONENT_FIREBASE_PROJECT_ID` | プロジェクト ID（コンソールの「プロジェクトの設定」に表示） |
    | `OPPONENT_ADMIN_EMAIL` | オーナーの Google アカウント（省略すると Match Lens 用の `ALLOWED_EMAIL` を使う） |
+
+   変数（任意）：同じ画面の **Variables** タブ → New repository variable
+
+   | 名前 | 値 |
+   | --- | --- |
+   | `OPPONENT_FIRESTORE_DATABASE_ID` | Firestore のデータベース ID。未設定のときは `default`（ワークフローの既定値）。標準の `(default)` を使う場合は `(default)` と設定する |
 
 6. **GitHub Pages を有効にする**：リポジトリ → Settings → Pages → Build and deployment の Source を **GitHub Actions** にする（リポジトリは公開のまま。非公開のリポジトリから Pages を使うには GitHub Pro 以上が必要）。
 7. **main に反映する**：この変更を main にマージすると、GitHub Actions（`.github/workflows/opponent-report.yml`）が次を行います。
@@ -67,10 +75,11 @@ GitHub Actions と同じスクリプトを、パソコンからも実行でき�
 
 ```bash
 npm ci
-npm run deploy -- --project プロジェクトID --key JSONキーの場所 --admin オーナーのメール --pages-domain yokonori0125-ops.github.io --dry-run
+npm run deploy -- --project プロジェクトID --key JSONキーの場所 --admin オーナーのメール --pages-domain yokonori0125-ops.github.io --database default --dry-run
 ```
 
 - 既定（`--target pages`）は、Firebase の確認と設定（GitHub Pages のドメインを許可ドメインに追加）、ビルド、Firestore のルールの反映までを行います。画面の GitHub Pages への公開は GitHub Actions だけが行えます。
+- `--database` で Firestore のデータベース ID を指定します（省略すると `(default)`）。このリポジトリの本番では `--database default` を付けます。
 - `--dry-run` を付けると、ルールの反映の手前で止まります。
 - `--target hosting` にすると、GitHub を使わずに Firebase Hosting（`https://<プロジェクト ID>.web.app/`）へ画面とルールをまとめて公開します（GitHub にログインできないときの代替）。
 
@@ -86,7 +95,7 @@ npm run deploy -- --project プロジェクトID --key JSONキーの場所 --adm
 ### コマンド（大量の写真をまとめて入れるとき）
 
 ```bash
-GOOGLE_APPLICATION_CREDENTIALS=sa.json node scripts/seed-firestore.mjs --project <プロジェクトID> team.json --images photos/
+GOOGLE_APPLICATION_CREDENTIALS=sa.json node scripts/seed-firestore.mjs --project <プロジェクトID> --database <データベースID> team.json --images photos/
 ```
 
 画像フォルダのファイル名は `<person_id>.jpg`（ロゴは `team-<team_id>.png`）。1 枚 600KB 以下。この方法はルールを通らないので、鍵の扱いに注意してください。

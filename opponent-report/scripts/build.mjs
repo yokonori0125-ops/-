@@ -1,6 +1,7 @@
 // 画面（public/）を組み立てる。Firebase Hosting にはこの public/ をそのまま載せる（*.map は載せない）。
 //
 //   node scripts/build.mjs                 FIREBASE_WEB_CONFIG（JSON）から public/config.json を作る
+//                                          （FIRESTORE_DATABASE_ID が (default) 以外なら、そのデータベースにつなぐ）
 //   node scripts/build.mjs --emulator      ローカルのエミュレーター用の config.json を作る
 //
 // あわせて Firestore のルール build/firestore.rules を作る（ADMIN_EMAIL を埋め込む）。
@@ -37,7 +38,9 @@ if (emulator) {
 } else if (process.env.FIREBASE_WEB_CONFIG) {
   const cfg = JSON.parse(process.env.FIREBASE_WEB_CONFIG);
   for (const k of ['apiKey', 'authDomain', 'projectId', 'appId']) if (!cfg[k]) throw new Error(`FIREBASE_WEB_CONFIG に ${k} がありません`);
-  writeFileSync(configPath, JSON.stringify({ firebase: cfg }, null, 2));
+  const databaseId = process.env.FIRESTORE_DATABASE_ID || '(default)';
+  if (databaseId !== '(default)' && !/^[a-z][a-z0-9-]{2,61}[a-z0-9]$/.test(databaseId)) throw new Error(`FIRESTORE_DATABASE_ID の形式が不正です: ${databaseId}`);
+  writeFileSync(configPath, JSON.stringify({ firebase: cfg, ...(databaseId !== '(default)' ? { firestoreDatabaseId: databaseId } : {}) }, null, 2));
 } else if (!existsSync(configPath)) {
   console.warn('注意: public/config.json がありません（FIREBASE_WEB_CONFIG を渡すか --emulator を付けてください）');
 }

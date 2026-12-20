@@ -2,9 +2,10 @@
 // GitHub Actions からサービスアカウント（GOOGLE_APPLICATION_CREDENTIALS）で実行する。
 //
 //   GitHub Pages に置く場合:   --project <ID> --out build/web-config.json --domain <owner>.github.io
+//   （共通）--database <ID>    Firestore のデータベース ID。既定は (default)
 //   Firebase Hosting の場合:   --project <ID> --out build/web-config.json --site-out build/site.json
 //
-// 1. Firestore のデータベースがあるか確認する
+// 1. Firestore のデータベース（--database）があり、ネイティブ モードか確認する
 // 2. Authentication で Google ログインが有効か確認する
 // 3. （--site-out のとき）Hosting のサイトを確認する（なければプロジェクト ID と同じ名前で作る）
 // 4. ログインを許可するドメインに、画面のドメイン（--domain、Hosting のサイト）があるか確認する（なければ追加）
@@ -19,8 +20,9 @@ const project = opt('--project');
 const out = opt('--out');
 const siteOut = opt('--site-out');
 const domain = (opt('--domain') || '').toLowerCase();
+const database = opt('--database') || '(default)';
 if (!project || !out || (!siteOut && !domain)) {
-  console.error('使い方: node scripts/prepare-firebase.mjs --project <ID> --out <file> (--domain <host> | --site-out <file>)');
+  console.error('使い方: node scripts/prepare-firebase.mjs --project <ID> [--database <ID>] --out <file> (--domain <host> | --site-out <file>)');
   process.exit(2);
 }
 
@@ -41,17 +43,18 @@ const fail = (lines) => {
 };
 
 // 1. Firestore
-const fsdb = await api(`https://firestore.googleapis.com/v1/projects/${project}/databases/(default)`, { allow404: true }).catch((e) => fail([e.message]));
+const fsdb = await api(`https://firestore.googleapis.com/v1/projects/${project}/databases/${encodeURIComponent(database)}`, { allow404: true }).catch((e) => fail([e.message]));
 if (!fsdb) {
   const others = ((await api(`https://firestore.googleapis.com/v1/projects/${project}/databases`).catch(() => null))?.databases || [])
     .map((d) => `${d.name.split('/').pop()}（${d.locationId}、${d.type}）`);
   fail([
-    `プロジェクト ${project} に Firestore のデータベース (default) がありません。`,
-    others.length ? `このプロジェクトにあるデータベース: ${others.join(' / ')}。このアプリは ID が (default) のデータベースを使います。` : 'このプロジェクトには Firestore のデータベースが 1 つもありません。',
-    'Firebase コンソール → Firestore Database → データベースを作成（データベース ID は (default) のまま、本番環境モード、場所 asia-northeast1 推奨）してから再実行してください。',
+    `プロジェクト ${project} に Firestore のデータベース ${database} がありません。`,
+    others.length ? `このプロジェクトにあるデータベース: ${others.join(' / ')}。使うデータベースの ID を指定してください（GitHub の変数 OPPONENT_FIRESTORE_DATABASE_ID、またはパソコンからは --database）。` : 'このプロジェクトには Firestore のデータベースが 1 つもありません。',
+    'データベースを作る場合：Firebase コンソール → Firestore Database → データベースを作成（本番環境モード、場所 asia-northeast1 推奨）。',
   ]);
 }
-console.log(`Firestore: ${fsdb.locationId} (${fsdb.type})`);
+if (fsdb.type && fsdb.type !== 'FIRESTORE_NATIVE') fail([`データベース ${database} はネイティブ モードではありません（${fsdb.type}）。ネイティブ モードのデータベースを指定してください。`]);
+console.log(`Firestore: ${database}（${fsdb.locationId}、${fsdb.type}）`);
 
 // 2. Google ログイン
 const idp = await api(`https://identitytoolkit.googleapis.com/admin/v2/projects/${project}/defaultSupportedIdpConfigs/google.com`, { allow404: true }).catch((e) => fail([e.message]));

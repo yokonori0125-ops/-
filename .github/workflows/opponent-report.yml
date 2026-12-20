@@ -73,6 +73,9 @@ jobs:
       FIREBASE_PROJECT_ID: ${{ secrets.OPPONENT_FIREBASE_PROJECT_ID }}
       ADMIN_EMAIL: ${{ secrets.OPPONENT_ADMIN_EMAIL || secrets.ALLOWED_EMAIL }}
       MATCH_LENS_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+      # Firestore のデータベース ID。このプロジェクトは ID が「default」（かっこなし）のデータベースを使う。
+      # 変える場合はリポジトリの変数（Settings → Secrets and variables → Actions → Variables）OPPONENT_FIRESTORE_DATABASE_ID に設定する。
+      FIRESTORE_DATABASE_ID: ${{ vars.OPPONENT_FIRESTORE_DATABASE_ID || 'default' }}
     steps:
       - uses: actions/checkout@v4
       - name: Check secrets
@@ -100,7 +103,7 @@ jobs:
         run: |
           umask 077
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
-          node scripts/deploy.mjs --target pages --project "$FIREBASE_PROJECT_ID" --key "$RUNNER_TEMP/sa.json" --admin "$ADMIN_EMAIL"
+          node scripts/deploy.mjs --target pages --project "$FIREBASE_PROJECT_ID" --key "$RUNNER_TEMP/sa.json" --admin "$ADMIN_EMAIL" --database "$FIRESTORE_DATABASE_ID"
       - name: Remove service account key
         if: always()
         run: rm -f "$RUNNER_TEMP/sa.json"
