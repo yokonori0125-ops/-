@@ -82,7 +82,7 @@
 | team_id, requested_by, requested_at | 画面（メンバー） | 依頼したチーム・人・日時 |
 | status | 画面は `pending` のみ。以降は処理係 | `pending`（処理待ち）→ `running`（取得中）→ `done`（完了）／`review`（要確認）／`error`（失敗） |
 | force | 画面（管理者のみ） | 要確認の内容を確認のうえ反映する |
-| message, warnings, summary, usage, pages, started_at, finished_at, run_url | 処理係 | 結果の説明、注意点（最大 40 件）、件数、Claude の使用量、読んだページ、GitHub Actions の実行記録 |
+| message, warnings, summary, usage, pages, started_at, finished_at, run_url | 処理係 | 結果の説明、注意点（最大 40 件）、件数、生成 AI の使用量（provider、model、トークン数）、読んだページ、GitHub Actions の実行記録 |
 
 ### competitions（大会）
 

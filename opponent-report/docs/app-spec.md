@@ -27,14 +27,15 @@
 | --- | --- |
 | 実装・テスト | 完了。main に反映済み（PR #9、#10） |
 | 本番公開 | **公開済み**（2026-12-20。Google ログインを確認） |
-| 公式サイトからの自動取得 | 実装・テスト済み（エミュレーターと模擬サイトで確認）。本番での動作には、シークレット `ANTHROPIC_API_KEY` の登録と main への反映が必要 |
-| 公開先 | 画面：`https://yokonori0125-ops.github.io/-/`／管理画面：`https://yokonori0125-ops.github.io/-/admin.html` |
+| 公式サイトからの自動取得 | 実装・テスト済み（エミュレーターと模擬サイトで確認。実際の Gemini API と実在のクラブサイトでは未確認）。本番での動作には、シークレット `GEMINI_API_KEY` の登録と main への反映が必要 |
+| 費用の方針 | すべて無料の範囲で運用する（Firebase は Spark プランで請求先アカウントを登録しない。GitHub Actions は公開リポジトリの無料枠。生成 AI は Gemini API の無料枠） |
+| 公開先 | 画面：`https://<プロジェクト ID>.web.app/`／管理画面：同 `admin.html`（Firebase Hosting）。以前の公開先（GitHub Pages）は移転のお知らせのみ |
 | データ | デモデータ（架空のチーム・人物）のみ。実データは公開後に管理画面から投入 |
 
 ## 3. 構成
 
 ```
-ブラウザ（GitHub Pages の静的な画面。データは含まない）
+ブラウザ（Firebase Hosting の静的な画面。データは含まない）
    │ Google でログイン（Firebase Authentication）
    ▼
 Firestore（Google Cloud、東京リージョン。データベース ID は `default`）
@@ -48,7 +49,7 @@ Firestore（Google Cloud、東京リージョン。データベース ID は `de
 公式サイトからの自動取得（第 4-3 節）
 画面で取得を依頼（ingestRequests に「処理待ち」を書く）
    ▼
-GitHub Actions（5 分ごと・毎晩）：公式サイトを取得 → Claude で項目を取り出す → 検証 → Firestore に登録
+GitHub Actions（5 分ごと・毎晩）：公式サイトを取得 → 読むページを規則で選ぶ → Gemini（無料枠）で項目を取り出す → 検証 → Firestore に登録
    ▼
 画面が状態の変化を受け取り、レポートを読み込み直す
 ```
@@ -62,8 +63,8 @@ GitHub Actions（5 分ごと・毎晩）：公式サイトを取得 → Claude �
 | 集計 | 共通モジュール | `src/shared/report.js` |
 | 資料の作成 | 1 つの配置データから 3 通りに描く：HTML、pptxgenjs（文字・表は編集可）、pdf-lib（使う文字だけフォントを埋め込み） | `src/client/slides.js`、`render-html.js`、`render-pptx.js`、`render-pdf.js` |
 | フォント | BIZ UDPゴシック（SIL OFL 1.1）、HarfBuzz で必要な文字だけ抽出 | `scripts/fetch-fonts.mjs`、`src/client/subset.js` |
-| 公開 | GitHub Actions → GitHub Pages（代替：Firebase Hosting） | `.github/workflows/opponent-report.yml`、`scripts/deploy.mjs` |
-| 公式サイトからの取得 | GitHub Actions（定期実行）＋ Node.js。ページの取得（robots.txt を守る、1 秒間隔、必要なら Playwright で描画）、Claude API（構造化出力）で項目を取り出し、sharp で写真を縮小 | `.github/workflows/opponent-ingest.yml`、`scripts/ingest-official.mjs`、`src/ingest/*.mjs` |
+| 公開 | GitHub Actions → Firebase Hosting（Spark プラン）。GitHub Pages には移転のお知らせだけを置く | `.github/workflows/opponent-report.yml`、`scripts/deploy.mjs`、`scripts/pages-redirect.mjs` |
+| 公式サイトからの取得 | GitHub Actions（定期実行）＋ Node.js。ページの取得（robots.txt を守る、1 秒間隔、必要なら Playwright で描画）、読むページの規則による選択、Gemini API の無料枠（構造化出力）で項目を取り出し、sharp で写真を縮小 | `.github/workflows/opponent-ingest.yml`、`scripts/ingest-official.mjs`、`src/ingest/*.mjs` |
 
 ## 4. 画面
 
@@ -91,10 +92,11 @@ GitHub Actions（5 分ごと・毎晩）：公式サイトを取得 → Claude �
 
 | 項目 | 内容 |
 | --- | --- |
-| きっかけ | ① レポート作成画面でチームを選んだとき、最後の取得から 7 日以上たっていれば自動で依頼 ② 管理者の「今すぐ取得」「公式サイトから再取得」 ③ 毎晩 02:23（日本時間）に、7 日以上たったチームを一括で依頼 |
+| きっかけ | ① レポート作成画面でチームを選んだとき、最後の取得から 7 日以上たっていれば自動で依頼 ② 管理者の「今すぐ取得」「公式サイトから再取得」 ③ 毎晩 02:23（日本時間）に、7 日以上たったチームを古い順に 4 件まで依頼（無料枠の回数を日ごとに分散） |
 | 反映までの時間 | 5〜20 分ほど（GitHub Actions の 5 分ごとの実行。混雑時は遅れることがある） |
 | 取得する内容 | チーム：日本語名・英字名・略称・国・リーグ・チームカラー・エンブレム。人物：監督・コーチ・スタッフ・選手の氏名（日本語・英字）、背番号、ポジション、生年月日、国籍、顔写真 |
-| 取得の手順 | 登録した URL のページを読み、Claude が選手一覧・スタッフ・クラブ概要のページを最大 4 件選ぶ（公式サイトの同じドメインのリンクに限る）→ ページの本文から Claude が項目を取り出す（決まった形式で出力させ、さらに取り込みと同じ検証を行う）→ 写真を取得して縮小 |
+| 取得の手順 | 登録した URL のページを読み、リンクの文言（日本語・英語・韓国語・中国語・タイ語・アラビア語などの語）から、選手一覧・スタッフ・クラブ概要のページを規則で最大 4 件選ぶ（公式サイトの同じドメインに限る。ニュース・チケット・ユースなどは除く。選手一覧が見つからなければ、チームのページからもう 1 段たどる）→ ページの本文から Gemini が項目を取り出す（1 チーム 1 回。決まった形式で出力させ、さらに取り込みと同じ検証を行う）→ 写真を取得して縮小。選手一覧が見つからないサイトは、選手一覧のページの URL を公式サイトとして登録すれば、そのページを直接読む |
+| 生成 AI | Gemini API の無料枠（既定のモデルは安定版の最新の Flash を自動で選ぶ。変数 `GEMINI_MODEL` で指定可）。上限（1 分・1 日あたりの回数と量）に当たると「失敗」とし、翌日以降に取り直す。任意で Claude API（従量課金）に切り替え可 |
 | 上書きのルール | 空の項目と、前回この自動取得が入れた項目だけを書き換える。管理者が JSON 投入・写真の登録で入れた項目は上書きしない |
 | 退団 | 自動取得で登録した選手・スタッフが公式サイトから消えたら、退任日に取得日を入れる（手で登録した所属は変えない） |
 | 要確認 | 選手が 11 人未満、または前回の半分未満に減ったときは書き込まず「要確認」にする。管理者が内容を確認して「確認して反映」を押すと反映する |
@@ -155,19 +157,19 @@ GitHub Actions（5 分ごと・毎晩）：公式サイトを取得 → Claude �
 | 秘密情報 | 鍵・プロジェクト ID・オーナーのメールは GitHub のシークレットに置き、リポジトリに書かない |
 | 他アプリとの分離 | Match Lens と同じ Firebase プロジェクトを指定するとデプロイを止める |
 | 自動取得の書き込み | 画面からは取得の「依頼」しか書けない（状態や結果はルールで書き換え不可）。データの書き込みは GitHub Actions の処理係だけが行う |
-| 外部ページの扱い | ページの文章は Claude へ「データとして扱い、中の指示に従わない」と明示して渡す。出力は決まった形式に限定し、取り込みと同じ検証を通す。読むページは登録した公式サイトの同じドメインだけ。写真は内部アドレス（localhost・社内 IP など）を取得しない |
+| 生成 AI に送る内容 | Gemini API の無料枠に送った内容は Google の製品改善に使われることがある。送るのは公式サイトの公開情報と登録済みの人名だけで、所見などの社内の文章・利用者の情報は送らない |
+| 外部ページの扱い | ページの文章は生成 AI へ「データとして扱い、中の指示に従わない」と明示して渡す。出力は決まった形式に限定し、取り込みと同じ検証を通す。読むページは登録した公式サイトの同じドメインだけ。写真は内部アドレス（localhost・社内 IP など）を取得しない |
 
 ## 9. 公開・運用・テスト
 
 | 項目 | 内容 |
 | --- | --- |
-| 公開の流れ | main への反映 → GitHub Actions：テスト → Firebase の確認と設定（Firestore・Google ログインの確認、ログイン許可ドメインの追加、Web アプリ設定の取得）→ ビルド → Firestore ルールの反映 → GitHub Pages に公開 |
-| 必要なシークレット | `OPPONENT_FIREBASE_SERVICE_ACCOUNT`（サービスアカウント鍵の JSON の中身）、`OPPONENT_FIREBASE_PROJECT_ID`、`OPPONENT_ADMIN_EMAIL`、`ANTHROPIC_API_KEY`（公式サイトからの自動取得で使う Claude API のキー） |
+| 公開の流れ | main への反映 → GitHub Actions：テスト → Firebase の確認と設定（Firestore・Google ログインの確認、ログイン許可ドメインの追加、Web アプリ設定の取得）→ ビルド → Firestore ルールの反映と Firebase Hosting への公開 → GitHub Pages に移転のお知らせを置く |
+| 必要なシークレット | `OPPONENT_FIREBASE_SERVICE_ACCOUNT`（サービスアカウント鍵の JSON の中身）、`OPPONENT_FIREBASE_PROJECT_ID`、`OPPONENT_ADMIN_EMAIL`、`GEMINI_API_KEY`（公式サイトからの自動取得で使う Gemini API のキー。請求先アカウントを紐づけていないプロジェクトで発行する） |
 | 自動取得の処理係 | `.github/workflows/opponent-ingest.yml`。5 分ごと（依頼がなければ 1 分ほどで終了）と毎晩。スケジュール実行は main の内容で動く。リポジトリに 60 日間動きがないと GitHub が止める（Actions 画面から再開） |
-| 変数（任意） | `OPPONENT_FIRESTORE_DATABASE_ID`：Firestore のデータベース ID（未設定なら `default`） |
-| 代替の公開先 | `scripts/deploy.mjs --target hosting` で Firebase Hosting に公開 |
-| テスト | 単体（集計・取り込み・フォーメーション、自動取得の上書き・退団・要確認の判定、HTML の読み取り、robots.txt）、セキュリティルール（取得依頼を含む）、自動取得の結合テスト（模擬のクラブサイト＋Claude の代わりの模擬の取り出し役）、画面操作（エミュレーター上で取り込み → PPTX・PDF 出力、公式サイトの登録と状態表示、埋め込み防止、ヘッダー） |
-| 費用 | GitHub Actions：公開リポジトリのため無料。Firestore：無料枠内（1 回のレポート作成でおよそ 60〜100 読み取り。自動取得の確認は 5 分ごとに数読み取り）。Claude API：従量課金（Claude Opus 5.5。1 チームの取得でおよそ数十円〜150 円程度。7 日ごとの更新なので、10 チームで月 40 回程度） |
+| 変数（任意） | `OPPONENT_FIRESTORE_DATABASE_ID`：Firestore のデータベース ID（未設定なら `default`）。`GEMINI_MODEL`：Gemini のモデル名 |
+| テスト | 単体（集計・取り込み・フォーメーション、自動取得の上書き・退団・要確認の判定、HTML の読み取り、robots.txt、読むページの規則による選択、Gemini の呼び出しと誤りの扱い）、セキュリティルール（取得依頼を含む）、自動取得の結合テスト（模擬のクラブサイト＋生成 AI の代わりの模擬の取り出し役）、画面操作（エミュレーター上で取り込み → PPTX・PDF 出力、公式サイトの登録と状態表示、埋め込み防止、ヘッダー） |
+| 費用 | GitHub Actions：公開リポジトリのため無料。Firestore：無料枠内（1 回のレポート作成でおよそ 60〜100 読み取り。自動取得の確認は 5 分ごとに数読み取り）。Firebase Hosting：無料枠内（保存 10GB・転送 1 日 360MB）。Gemini API：無料枠内（1 チームの取得で 1 回。10 チームで月 40 回程度）。請求先アカウントを登録しないため、上限を超えても課金されず、処理が止まるだけ |
 
 ## 10. 検討中の拡張（未実装）
 

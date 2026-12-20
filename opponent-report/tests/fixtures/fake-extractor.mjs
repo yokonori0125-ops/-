@@ -2,17 +2,8 @@
 //   選手: 「P#<背番号>|<英字名>|<日本語名>|<GK/DF/MF/FW>」の直後の [IMG ... src="..."]
 //   監督: 「M|<英字名>|<日本語名>」
 export class FakeExtractor {
+  provider = 'fake';
   usage = { input_tokens: 0, output_tokens: 0 };
-
-  async pickPages(home) {
-    this.usage.input_tokens += home.text.length;
-    const pages = home.links
-      .filter((l) => /選手|スタッフ/.test(l.text))
-      .map((l) => ({ url: l.url, kind: l.text.includes('選手') ? 'squad' : 'staff' }));
-    // 公式サイトの外のリンクも混ぜる（呼び出し側で捨てられること）
-    pages.push({ url: 'https://outside.example/squad', kind: 'squad' });
-    return { pages, note: 'fake' };
-  }
 
   async extractTeam(pages) {
     const people = [];

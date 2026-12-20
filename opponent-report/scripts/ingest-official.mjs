@@ -2,12 +2,14 @@
 //
 //   node scripts/ingest-official.mjs --project <ID> [--database <ID>] --check [--refresh-stale]
 //       処理待ちの件数を数える（GITHUB_OUTPUT があれば pending=<件数> を書く）。
-//       --refresh-stale: 公式サイトが登録されていて、最後の取得から 7 日以上たったチームに取得依頼を作る（毎晩）。
+//       --refresh-stale [--refresh-limit 4]: 公式サイトが登録されていて、最後の取得から 7 日以上たったチームのうち、
+//       古い順に最大 4 件の取得依頼を作る（毎晩。生成 AI の無料枠の回数を日ごとに分散する）。
 //       30 分以上「取得中」のままの依頼は、中断したとみなして失敗にする。
 //   node scripts/ingest-official.mjs --project <ID> [--database <ID>] --process [--limit 3]
 //       処理待ちの依頼（ingestRequests/{チーム ID} の status が pending）を処理する。
 //
-// 認証：GOOGLE_APPLICATION_CREDENTIALS（Firebase）、ANTHROPIC_API_KEY（Claude）。
+// 認証：GOOGLE_APPLICATION_CREDENTIALS（Firebase）、GEMINI_API_KEY（Gemini API の無料枠。既定）
+//       または ANTHROPIC_API_KEY（Claude API。従量課金。GEMINI_API_KEY がないときだけ使う）。
 // テスト用（エミュレーター接続時だけ有効）：--fake-extractor <モジュール>、--allow-private（127.0.0.1 の模擬サイトを読む）
 import { appendFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -16,7 +18,9 @@ import { initializeApp } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { bundleToWrites, ID_RE } from '../src/shared/import.js';
 import { SiteFetcher, playwrightRenderer } from '../src/ingest/html.mjs';
-import { planIngest, sameSite } from '../src/ingest/plan.mjs';
+import { planIngest } from '../src/ingest/plan.mjs';
+import { choosePages, scoreLink } from '../src/ingest/pages.mjs';
+import { extractorFromEnv } from '../src/ingest/extract.mjs';
 import { fetchImage } from '../src/ingest/photos.mjs';
 
 const args = process.argv.slice(2);
@@ -26,6 +30,7 @@ const projectId = opt('--project') || process.env.FIREBASE_PROJECT_ID || process
 const databaseId = opt('--database') || process.env.FIRESTORE_DATABASE_ID || '(default)';
 const emulator = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
 const limitN = Number(opt('--limit') || 3);
+const refreshLimit = Number(opt('--refresh-limit') || 4);
 const STALE_DAYS = 7;
 const RUNNING_TIMEOUT_MIN = 30;
 
@@ -62,9 +67,13 @@ async function check() {
   }
   if (has('--refresh-stale')) {
     const teams = await db.collection('teams').where('official_url', '>', '').get();
-    for (const t of teams.docs) {
-      const fetched = t.get('official_fetched_at')?.toMillis?.() ?? 0;
-      if (now - fetched < STALE_DAYS * 86_400_000) continue;
+    const stale = teams.docs
+      .map((t) => ({ t, fetched: t.get('official_fetched_at')?.toMillis?.() ?? 0 }))
+      .filter((x) => now - x.fetched >= STALE_DAYS * 86_400_000)
+      .sort((a, b) => a.fetched - b.fetched);
+    let made = 0;
+    for (const { t } of stale) {
+      if (made >= refreshLimit) { log(`今夜の定期更新は ${refreshLimit} 件までにしました（残りは翌日以降）`); break; }
       const ref = db.collection('ingestRequests').doc(t.id);
       const created = await db.runTransaction(async (tx) => {
         const cur = await tx.get(ref);
@@ -72,7 +81,7 @@ async function check() {
         tx.set(ref, { team_id: t.id, status: 'pending', requested_by: 'schedule', requested_at: FieldValue.serverTimestamp() });
         return true;
       });
-      if (created) log(`定期更新の依頼を作りました: ${t.id}`);
+      if (created) { made += 1; log(`定期更新の依頼を作りました: ${t.id}`); }
     }
   }
   const pending = (await db.collection('ingestRequests').where('status', '==', 'pending').get()).size;
@@ -88,9 +97,7 @@ async function makeExtractor() {
     const mod = await import(pathToFileURL(resolve(fake)).href);
     return new mod.FakeExtractor();
   }
-  if (!process.env.ANTHROPIC_API_KEY) return null;
-  const { Extractor } = await import('../src/ingest/extract.mjs');
-  return new Extractor({ log });
+  return extractorFromEnv(process.env, log);
 }
 
 async function processPending() {
@@ -110,7 +117,7 @@ async function processPending() {
       const teamId = d.id;
       log(`\n== ${teamId}`);
       try {
-        if (!extractor) throw new Error('Claude の API キー（GitHub のシークレット ANTHROPIC_API_KEY）が登録されていません');
+        if (!extractor) throw new Error('生成 AI の API キー（GitHub のシークレット GEMINI_API_KEY）が登録されていません');
         const result = await ingestTeam(teamId, { extractor, render, force: claimed.force === true });
         await d.ref.set({ ...result, finished_at: FieldValue.serverTimestamp(), force: FieldValue.delete() }, { merge: true });
         log(`${result.status}: ${result.message}`);
@@ -138,20 +145,34 @@ async function ingestTeam(teamId, { extractor, render, force }) {
   const fetcher = new SiteFetcher({ render, log, delayMs: emulator ? 0 : 1000 });
   const home = await fetcher.page(officialUrl);
   const warnings = [];
-  const choice = await extractor.pickPages(home, { teamName: team.name_ja });
-  const linkSet = new Set([home.url, officialUrl, ...home.links.map((l) => l.url)]);
-  const picked = (choice.pages || []).filter((p) => linkSet.has(p.url) && sameSite(p.url, officialUrl)).slice(0, 4);
-  if (!picked.some((p) => p.kind === 'squad')) warnings.push('選手一覧のページが見つからなかったため、トップページだけを読みました');
+  // 読むページを規則で選ぶ（生成 AI は使わない）。選手一覧が見つからなければ、チームのページからもう 1 段たどる
   const pages = [];
-  for (const p of picked) {
-    if (p.url === home.url || p.url === officialUrl) continue;
+  const visited = new Set([home.url, officialUrl]);
+  const fetchPage = async (url) => {
+    visited.add(url);
     try {
-      pages.push(await fetcher.page(p.url));
+      const p = await fetcher.page(url);
+      pages.push(p);
+      return p;
     } catch (e) {
       warnings.push(`ページを読めませんでした: ${e.message}`);
+      return null;
+    }
+  };
+  const picked = choosePages(home, officialUrl);
+  for (const p of picked) await fetchPage(p.url);
+  // 登録した URL 自体が選手一覧のページのこともある
+  let squadFound = scoreLink({ text: home.title, url: home.url }).squad >= 4 || picked.some((p) => p.kind === 'squad' && p.strong);
+  if (!squadFound) {
+    for (const from of [...pages]) {
+      const next = choosePages(from, officialUrl, { exclude: visited, max: 4 }).find((p) => p.kind === 'squad' && p.strong);
+      if (next && await fetchPage(next.url)) { squadFound = true; break; }
     }
   }
-  // トップページ（エンブレム・チームカラーなどがあることが多い）も必ず含める。文字数の上限では選んだページを優先する
+  if (!squadFound) {
+    warnings.push('選手一覧のページが見つかりませんでした。選手一覧のページの URL を公式サイトとして登録すると、そのページを直接読みます');
+  }
+  // 登録した URL のページ（エンブレム・チームカラーなどがあることが多い）も必ず含める。文字数の上限では選んだページを優先する
   pages.push(home);
   log(`読んだページ: ${pages.map((p) => `${p.url}${p.rendered ? '（描画）' : ''}`).join(', ')}`);
 
@@ -228,7 +249,7 @@ async function ingestTeam(teamId, { extractor, render, force }) {
   await teamRef.set({ official_fetched_at: FieldValue.serverTimestamp(), official_status: 'done' }, { merge: true });
   const s = plan.summary;
   const message = `選手 ${s.players} 人、スタッフ ${s.staff} 人を反映しました（写真 ${photos} 枚を更新${s.departed ? `、${s.departed} 人を退団扱い` : ''}）`;
-  return { status: 'done', message, warnings: warnings.slice(0, 40), summary: { ...s, photos }, usage, pages: pages.map((p) => p.url) };
+  return { status: 'done', message, warnings: warnings.slice(0, 40), summary: { ...s, photos }, usage: usage ? { ...usage, provider: extractor.provider || null } : null, pages: pages.map((p) => p.url) };
 }
 
 /** 人物の文書を読み込む（新しく読み込んだものがあれば true） */

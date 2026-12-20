@@ -2,15 +2,16 @@
 
 対戦するプロサッカーチームの基礎情報（直近の戦績・監督情報・基本システム）を、画面で条件を入れて PPTX / PDF に出力する Web アプリです。
 
-- 画面：GitHub Pages（`https://yokonori0125-ops.github.io/-/`）。Firebase Hosting にも切り替えられます（後述）
+- 画面：Firebase Hosting（`https://<プロジェクト ID>.web.app/`）。以前の公開先（GitHub Pages）は新しい公開先へ案内します
 - データ基盤：Google Cloud（Firebase）— Authentication（Google ログイン）と Firestore（データ・顔写真・ロゴ）
+- 費用：すべて無料の範囲（Firebase の Spark プラン、請求先アカウントの登録なし。GitHub Actions、Gemini API の無料枠）
 - データ項目の一覧と算出の定義：[docs/data-spec.md](docs/data-spec.md)
 - 同梱のデモデータ（`data/demo.json`）は架空のチーム・人物です。
 
 ## 構成
 
 ```
-ブラウザ（GitHub Pages の静的な画面）
+ブラウザ（Firebase Hosting の静的な画面）
    │ Google でログイン（Firebase Authentication）
    ▼
 Firestore（Google Cloud）……セキュリティルールで「登録メンバーだけ読める・管理者だけ書ける」
@@ -22,7 +23,7 @@ Firestore（Google Cloud）……セキュリティルールで「登録メン�
 ```
 
 - サーバーはありません。集計（`src/shared/report.js`）と資料の作成はブラウザの中で行い、資料はどこにも保存しません。
-- 画面のファイル（GitHub Pages）はだれでも取得できますが、データは含みません（本番ではソースマップも載せません）。他のサイトに埋め込まれた場合は、画面側で動作を止めます（GitHub Pages では埋め込み禁止のヘッダーを付けられないため）。データは Firestore にだけあり、ルール（`firestore.rules`）で守ります。
+- 画面のファイルはだれでも取得できますが、データは含みません（本番ではソースマップも載せません）。埋め込みの禁止などのセキュリティヘッダーは `firebase.json` で付け、画面側でも埋め込まれたら動作を止めます。データは Firestore にだけあり、ルール（`firestore.rules`）で守ります。
 - 1 つの配置データ（`src/client/slides.js`）を、プレビュー（HTML）、PPTX（pptxgenjs。文字と表は編集できる形）、PDF（pdf-lib。フォントは使う文字だけ埋め込み）の 3 通りに描くので、見た目がそろいます。
 
 ## 権限
@@ -43,9 +44,9 @@ Match Lens とは別の Firebase プロジェクトを使います（同じプ�
 1. **Firebase プロジェクトを作る**：[Firebase コンソール](https://console.firebase.google.com/) →「プロジェクトを追加」（例：`opponent-report`）。無料の Spark プランで動きます。
 2. **Google ログインを有効にする**：Authentication → 始める → ログイン方法 → Google → 有効にする → 保存。
 3. **Firestore を作る**：Firestore Database → データベースを作成 → 本番環境モード、ロケーション `asia-northeast1`（東京）。
-   - データベース ID は既定の `(default)` を推奨します（Firestore の無料枠は `(default)` だけが対象）。
+   - Firestore の無料枠は、プロジェクトで最初に作ったデータベースが対象です（ID は問いません）。
    - それ以外の ID のデータベースを使う場合は、ID を GitHub の変数で指定します（手順 5 の下の表）。このリポジトリの本番は ID `default`（かっこなし）を使う設定です。
-4. **デプロイ用のサービスアカウント鍵を作る**：[Google Cloud コンソールの IAM](https://console.cloud.google.com/iam-admin/serviceaccounts)（上部でこのプロジェクトを選ぶ）でサービスアカウントを作り、ロール **Firebase 管理者**（`roles/firebase.admin`）を付けて、「鍵」→「鍵を追加」→ JSON を発行する。ルールの反映、ログイン許可ドメインの追加、Web アプリの設定に使います。
+4. **デプロイ用のサービスアカウント鍵を作る**：[Google Cloud コンソールの IAM](https://console.cloud.google.com/iam-admin/serviceaccounts)（上部でこのプロジェクトを選ぶ）でサービスアカウントを作り、ロール **Firebase 管理者**（`roles/firebase.admin`）を付けて、「鍵」→「鍵を追加」→ JSON を発行する。ルールと画面（Firebase Hosting）の公開、Web アプリの設定、公式サイトからの自動取得の書き込みに使います。
 5. **GitHub のシークレットを登録する**：リポジトリ → Settings → Secrets and variables → Actions → New repository secret
 
    | 名前 | 値 |
@@ -53,20 +54,22 @@ Match Lens とは別の Firebase プロジェクトを使います（同じプ�
    | `OPPONENT_FIREBASE_SERVICE_ACCOUNT` | 4 の JSON ファイルの中身をそのまま |
    | `OPPONENT_FIREBASE_PROJECT_ID` | プロジェクト ID（コンソールの「プロジェクトの設定」に表示） |
    | `OPPONENT_ADMIN_EMAIL` | オーナーの Google アカウント（省略すると Match Lens 用の `ALLOWED_EMAIL` を使う） |
-   | `ANTHROPIC_API_KEY` | 公式サイトからの自動取得で使う Claude API のキー（自動取得を使うときだけ。下記「公式サイトからの自動取得」） |
+   | `GEMINI_API_KEY` | 公式サイトからの自動取得で使う Gemini API のキー（無料枠。自動取得を使うときだけ。下記「公式サイトからの自動取得」） |
 
    変数（任意）：同じ画面の **Variables** タブ → New repository variable
 
    | 名前 | 値 |
    | --- | --- |
    | `OPPONENT_FIRESTORE_DATABASE_ID` | Firestore のデータベース ID。未設定のときは `default`（ワークフローの既定値）。標準の `(default)` を使う場合は `(default)` と設定する |
+   | `GEMINI_MODEL` | 自動取得で使う Gemini のモデル名。未設定なら、安定版の最新の Flash を自動で選ぶ（無料枠で使えないモデルに当たったときに指定する） |
 
-6. **GitHub Pages を有効にする**：リポジトリ → Settings → Pages → Build and deployment の Source を **GitHub Actions** にする（リポジトリは公開のまま。非公開のリポジトリから Pages を使うには GitHub Pro 以上が必要）。
+6. **GitHub Pages を有効にする**（以前の公開先に移転のお知らせを置くため。任意）：リポジトリ → Settings → Pages → Build and deployment の Source を **GitHub Actions** にする。
 7. **main に反映する**：この変更を main にマージすると、GitHub Actions（`.github/workflows/opponent-report.yml`）が次を行います。
    - テスト（単体・セキュリティルール・画面操作で PPTX / PDF を出力）
-   - Firebase の確認と設定：Firestore と Google ログインが有効か確認し、`<ユーザー名>.github.io` をログインの許可ドメインに追加し、Web アプリの設定を取得（なければ作成）
-   - Firestore のルールの反映、GitHub Pages への公開
-8. **ログインしてデータを入れる**：`https://<ユーザー名>.github.io/<リポジトリ名>/admin.html` をオーナーのアカウントで開き、JSON を投入し、写真を登録し、使う人をメンバーに追加します。
+   - Firebase の確認と設定：Firestore と Google ログインが有効か確認し、Hosting のサイト（なければプロジェクト ID と同じ名前で作成）と Web アプリの設定を取得（なければ作成）
+   - Firestore のルールの反映、Firebase Hosting への公開（公開先は Actions の実行結果の Summary に表示）
+   - GitHub Pages（以前の公開先）に、新しい公開先へ案内するページを置く
+8. **ログインしてデータを入れる**：`https://<プロジェクト ID>.web.app/admin.html` をオーナーのアカウントで開き、JSON を投入し、写真を登録し、使う人をメンバーに追加します。
 
 以降は main にマージするたびに自動でテストと公開が行われます。
 
@@ -76,13 +79,13 @@ GitHub Actions と同じスクリプトを、パソコンからも実行でき�
 
 ```bash
 npm ci
-npm run deploy -- --project プロジェクトID --key JSONキーの場所 --admin オーナーのメール --pages-domain yokonori0125-ops.github.io --database default --dry-run
+npm run deploy -- --project プロジェクトID --key JSONキーの場所 --admin オーナーのメール --target hosting --database default --dry-run
 ```
 
-- 既定（`--target pages`）は、Firebase の確認と設定（GitHub Pages のドメインを許可ドメインに追加）、ビルド、Firestore のルールの反映までを行います。画面の GitHub Pages への公開は GitHub Actions だけが行えます。
+- `--target hosting`（本番の公開先）は、Firebase の確認と設定、ビルド、Firestore のルールと画面の Firebase Hosting への公開までを行います。
+- `--target pages`（既定。以前の方式）は、GitHub Pages のドメインを許可ドメインに追加し、ルールの反映までを行います（画面の公開は GitHub Actions）。
 - `--database` で Firestore のデータベース ID を指定します（省略すると `(default)`）。このリポジトリの本番では `--database default` を付けます。
 - `--dry-run` を付けると、ルールの反映の手前で止まります。
-- `--target hosting` にすると、GitHub を使わずに Firebase Hosting（`https://<プロジェクト ID>.web.app/`）へ画面とルールをまとめて公開します（GitHub にログインできないときの代替）。
 
 ## データの投入
 
@@ -97,15 +100,18 @@ npm run deploy -- --project プロジェクトID --key JSONキーの場所 --adm
 
 チーム・監督・コーチ・選手の基本情報と顔写真・エンブレムを、各クラブの公式サイトから取得して登録します（詳細は [docs/app-spec.md の 4-3](docs/app-spec.md#4-3-公式サイトからの自動取得)）。
 
-1. **準備（初回だけ）**：[Claude Console](https://platform.claude.com/) で API キーを発行し、GitHub のリポジトリの Settings → Secrets and variables → Actions → **New repository secret** で、名前 `ANTHROPIC_API_KEY` として登録する（チャットやファイルには貼らない）。
+1. **準備（初回だけ）**：[Google AI Studio](https://aistudio.google.com/apikey) で API キーを発行し（このアプリの Firebase プロジェクトを選んでよい。**請求先アカウントを紐づけていないプロジェクト**にすること。紐づいていると有料扱いになる）、GitHub のリポジトリの Settings → Secrets and variables → Actions → **New repository secret** で、名前 `GEMINI_API_KEY` として登録する（チャットやファイルには貼らない）。
 2. **チームの登録**：管理画面の「公式サイトからの自動取得」で、公式サイトの URL・チーム名・チーム ID を入れて「登録して取得」。
 3. **反映**：GitHub Actions（`.github/workflows/opponent-ingest.yml`）が 5 分ごとに依頼を確認し、5〜20 分ほどで登録されます。レポート作成画面でそのチームを開いていれば、自動で読み込み直します。
-4. **更新**：最後の取得から 7 日たつと、チームを選んだときと毎晩 02:23 に取り直します。管理者は「今すぐ取得」でいつでも取り直せます。
+   - 読むページ（選手一覧・スタッフ・クラブ概要）はリンクの文言から規則で選び、Gemini の呼び出しは 1 チーム 1 回です。選手一覧が見つからないサイトは、**選手一覧のページの URL を公式サイトとして登録**すると、そのページを直接読みます。
+4. **更新**：最後の取得から 7 日たつと、チームを選んだときと毎晩 02:23 に取り直します（毎晩は古い順に 4 チームまで。無料枠の回数を日ごとに分散するため）。管理者は「今すぐ取得」でいつでも取り直せます。
 
 - 手で入れた項目（JSON 投入・写真の登録）は上書きしません。自動取得が入れた項目だけを更新します。
 - 選手が 11 人未満、または前回の半分未満に減ったときは「要確認」で止まります。結果を確認して「確認して反映」を押してください。
 - 失敗したときは、管理画面のメッセージと、GitHub の Actions 画面の「Opponent report — official-site ingest」の記録を確認してください。
-- 手元で試す：`GOOGLE_APPLICATION_CREDENTIALS=sa.json ANTHROPIC_API_KEY=… node scripts/ingest-official.mjs --project <プロジェクトID> --database <データベースID> --process`（`--check` で処理待ちの件数だけ確認）。
+- Gemini API の無料枠：1 分・1 日あたりの回数と量に上限があります（Google が変更することがあります）。上限に当たると「失敗」と表示され、翌日以降に取り直します。無料枠に送った内容は Google の製品改善に使われることがあるため、送るのは公式サイトの公開情報と登録済みの人名だけにしています（所見などの社内の文章は送りません）。
+- 任意：`GEMINI_API_KEY` の代わりに `ANTHROPIC_API_KEY`（Claude API、従量課金）を登録すると Claude で取り出します。
+- 手元で試す：`GOOGLE_APPLICATION_CREDENTIALS=sa.json GEMINI_API_KEY=… node scripts/ingest-official.mjs --project <プロジェクトID> --database <データベースID> --process`（`--check` で処理待ちの件数だけ確認）。
 
 ### コマンド（大量の写真をまとめて入れるとき）
 
@@ -172,7 +178,7 @@ npm run test:all           # 単体＋セキュリティルール＋画面操作
 ## 補足
 
 - フォントは BIZ UDPゴシック（SIL Open Font License 1.1、ビルド時に取得して SHA-256 を照合）。PDF には使う文字だけを HarfBuzz で絞って埋め込みます。PPTX はフォント名で指定するので、Windows 10 以降は標準で同じ見た目になります。Mac などで入っていない場合は [Google Fonts](https://fonts.google.com/specimen/BIZ+UDPGothic) から入れると崩れません。
-- 費用：Firestore の無料枠（1 日 5 万読み取り・2 万書き込み）で、1 回のレポート作成はおよそ 60〜100 読み取りです。公式サイトからの自動取得は、GitHub Actions（公開リポジトリは無料）と Firestore の無料枠に収まります。Claude API だけは従量課金です（1 チームの取得でおよそ数十円〜150 円程度、7 日ごと）。
+- 費用：Firestore の無料枠（1 日 5 万読み取り・2 万書き込み）で、1 回のレポート作成はおよそ 60〜100 読み取りです。公式サイトからの自動取得は、GitHub Actions（公開リポジトリは無料）、Firestore と Gemini API の無料枠に収まります。Firebase は Spark プラン（請求先アカウントの登録なし）のままなので、料金は発生しません。
 - 顔写真・ロゴは、利用範囲（肖像権・著作権）を確認したうえで登録してください。
-- GitHub Pages では独自のヘッダーを付けられないため、検索エンジン除外は各ページの `<meta name="robots">`、埋め込みの拒否は画面側の処理で行います。Firebase Hosting に切り替えた場合は、`firebase.json` のセキュリティヘッダーも付きます。
-- 実際のデータや写真はリポジトリに入れないでください（Firestore にだけ入れる）。GitHub Pages を無料で使うにはリポジトリを公開のままにする必要があります（ソースコードも見せたくない場合は、GitHub Pro にするか、Firebase Hosting に切り替えてリポジトリを非公開にする）。
+- 検索エンジン除外は `firebase.json` のヘッダーと各ページの `<meta name="robots">` で行います。
+- 実際のデータや写真はリポジトリに入れないでください（Firestore にだけ入れる）。リポジトリは公開のままにしてください（非公開にすると、5 分ごとの自動取得の確認が GitHub Actions の無料枠（月 2,000 分）を超えます）。

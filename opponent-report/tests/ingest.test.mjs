@@ -29,7 +29,7 @@ before(async () => {
     const html = (body) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><html><head><title>Fake Club</title></head><body>${body}</body></html>`); };
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/robots.txt') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('User-agent: *\nDisallow: /private\n'); }
-    if (u.pathname === '/') return html('<img src="/img/crest.png" alt="crest"><a href="/squad">選手一覧</a> <a href="/staff">スタッフ</a> <a href="/private/x">非公開</a>');
+    if (u.pathname === '/') return html('<img src="/img/crest.png" alt="crest"><a href="/squad">選手一覧</a> <a href="/staff">スタッフ</a> <a href="/private/x">非公開</a> <a href="/news/1">選手のニュース</a> <a href="https://outside.example/squad">選手一覧（外部）</a>');
     if (u.pathname === '/squad') {
       const items = Array.from({ length: players }, (_, i) => `<li>P#${i + 1}|Player ${String.fromCharCode(65 + i)}|選手${i + 1}|${['GK', 'DF', 'MF', 'FW'][i % 4]} <img src="/img/${i === 3 ? 'tiny' : `p${i}`}.png" alt="選手${i + 1}"></li>`).join('');
       return html(`<ul>${items}</ul>`);
@@ -58,7 +58,7 @@ const run = promisify(execFile);
 async function worker(...args) {
   const out = join(outDir, `out-${Date.now()}`);
   const { stdout } = await run(process.execPath, [resolve(root, 'scripts/ingest-official.mjs'), '--project', PROJECT, ...args], {
-    cwd: root, env: { ...process.env, GITHUB_OUTPUT: out, ANTHROPIC_API_KEY: '' }, encoding: 'utf8',
+    cwd: root, env: { ...process.env, GITHUB_OUTPUT: out, ANTHROPIC_API_KEY: '', GEMINI_API_KEY: '' }, encoding: 'utf8',
   });
   let output = '';
   try { output = readFileSync(out, 'utf8'); } catch { /* --check 以外は書かない */ }
@@ -78,7 +78,8 @@ test('取得依頼を処理して、チーム・選手・監督・写真を登�
   assert.equal(req.status, 'done', req.message);
   assert.match(req.message, /選手 12 人、スタッフ 1 人/);
   assert.ok(req.warnings.some((w) => w.includes('写真を取得できませんでした') && w.includes('小さすぎ')), '小さすぎる画像は警告');
-  assert.ok(!req.pages.some((p) => p.includes('outside.example')), '公式サイトの外のページは読まない');
+  assert.deepEqual(req.pages, [`${base}squad`, `${base}staff`, base], '規則で選んだページだけを読む（外部・ニュース・robots.txt で禁止のページは読まない）');
+  assert.equal(req.usage.provider, 'fake');
   assert.equal(req.force, undefined);
 
   const team = (await db.doc('teams/fake-club').get()).data();
@@ -142,5 +143,5 @@ test('毎晩の更新：古くなったチームに依頼を作る。止まっ�
 
   // API キーがなければ、分かるメッセージで失敗にする
   await worker('--process');
-  assert.match((await db.doc('ingestRequests/fake-club').get()).get('message'), /ANTHROPIC_API_KEY/);
+  assert.match((await db.doc('ingestRequests/fake-club').get()).get('message'), /GEMINI_API_KEY/);
 });
