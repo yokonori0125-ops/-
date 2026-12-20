@@ -60,7 +60,7 @@ function personBrief(people, members, id) {
     id,
     name: p ? p.name_ja : id,
     name_en: p?.name_en ?? null,
-    number: mem?.squad_number ?? null,
+    number: mem?.squad_number ?? p?.sc_number ?? null, // sc_number：名簿と対応しなかった SkillCorner の選手の背番号
     position: mem?.position ?? null,
     detail_position: mem?.detail_position ?? null,
     photo: p?.photo_key ? p.photo_key : null,
@@ -70,10 +70,13 @@ function personBrief(people, members, id) {
 /**
  * 1 つの局面（基本・保持・非保持）について、最も多い形と、枠ごとに最も多く入った選手を出す。
  */
-export function shapeSummary(windowMatches, shapesByMatch, positionsByMatch, phase, people, members) {
+export function shapeSummary(windowMatches, shapesByMatch, positionsByMatch, phase, people, members, sourceByMatch = new Map(), structByMatch = new Map()) {
   const formations = windowMatches.map((m) => shapesByMatch.get(m.id)?.[phase]).filter(Boolean);
   const dist = distribution(formations);
-  if (!dist.length) return { phase, formation: null, count: 0, total: windowMatches.length, recorded: 0, dist: [], slots: [] };
+  // 推定（SkillCorner）を使った試合の数。手入力がある局面は手入力を使う
+  const estimated = windowMatches.filter((m) => shapesByMatch.get(m.id)?.[phase] && sourceByMatch.get(m.id)?.[phase] === 'auto').length;
+  const structure = phase === 'out_of_possession' ? structureSummary(windowMatches, structByMatch) : null;
+  if (!dist.length) return { phase, formation: null, count: 0, total: windowMatches.length, recorded: 0, estimated: 0, dist: [], slots: [], structure };
   const formation = dist[0].value;
   const using = windowMatches.filter((m) => shapesByMatch.get(m.id)?.[phase] === formation);
   const template = formationSlots(formation);
@@ -89,7 +92,36 @@ export function shapeSummary(windowMatches, shapesByMatch, positionsByMatch, pha
       others: d.slice(1, 3).map((o) => ({ ...personBrief(people, members, o.value), count: o.count })),
     };
   });
-  return { phase, formation, count: dist[0].count, total: windowMatches.length, recorded: formations.length, dist, slots };
+  return { phase, formation, count: dist[0].count, total: windowMatches.length, recorded: formations.length, estimated, dist, slots, structure };
+}
+
+/**
+ * 非保持時の守備ブロック（SkillCorner の defensive_structure）を、集計対象の試合の瞬間で合計した分布。
+ * 1 つの型に絞らず「4-4-2 21%、5-4-1 17%…」と最終ラインの人数の内訳で示す（推定を使った試合だけ）
+ */
+export function structureSummary(windowMatches, structByMatch) {
+  const counts = new Map();
+  let moments = 0;
+  let matches = 0;
+  for (const m of windowMatches) {
+    const st = structByMatch.get(m.id);
+    if (!st?.dist?.length) continue;
+    matches += 1;
+    for (const d of st.dist) {
+      counts.set(d.shape, (counts.get(d.shape) || 0) + d.count);
+      moments += d.count;
+    }
+  }
+  if (!moments) return null;
+  const dist = [...counts].map(([shape, count]) => ({ shape, count, share: count / moments }))
+    .sort((a, b) => b.count - a.count || a.shape.localeCompare(b.shape));
+  const back = new Map();
+  for (const d of dist) { const n = Number(d.shape.split('-')[0]); back.set(n, (back.get(n) || 0) + d.count); }
+  return {
+    matches, moments,
+    dist: dist.slice(0, 6),
+    back: [...back].map(([n, count]) => ({ n, count, share: count / moments })).sort((a, b) => b.count - a.count || a.n - b.n),
+  };
 }
 
 export function substitutionSummary(windowMatches, subsByMatch, positionsByMatch, people, members) {
@@ -138,7 +170,8 @@ export function substitutionSummary(windowMatches, subsByMatch, positionsByMatch
  * @param {string} d.asOf
  * @param {number} d.window  システム集計に使う直近試合数
  * @param {object[]} d.matches  対象チームの試合（competition の category, name を結合済み）
- * @param {object[]} d.shapes   match_shapes の行
+ * @param {object[]} d.shapes   match_shapes の行（source: 'manual' | 'auto'。auto は SkillCorner の推定）
+ * @param {object[]} [d.structures] 非保持時の守備ブロックの分布（試合ごと。{ match_id, moments, dist: [{ shape, count }] }）
  * @param {object[]} d.positions match_positions の行
  * @param {object[]} d.substitutions
  * @param {object[]} d.people   チームに関係する人物
@@ -158,11 +191,16 @@ export function buildReport(d) {
     .sort((a, b) => b.match_date.localeCompare(a.match_date) || b.id.localeCompare(a.id));
 
   const shapesByMatch = new Map();
+  const sourceByMatch = new Map();
   for (const s of d.shapes) {
     const o = shapesByMatch.get(s.match_id) || {};
     o[s.phase] = s.formation;
     shapesByMatch.set(s.match_id, o);
+    const src = sourceByMatch.get(s.match_id) || {};
+    src[s.phase] = s.source || 'manual';
+    sourceByMatch.set(s.match_id, src);
   }
+  const structByMatch = new Map((d.structures || []).map((st) => [st.match_id, st]));
   const positionsByMatch = new Map();
   for (const p of d.positions) {
     const o = positionsByMatch.get(p.match_id) || {};
@@ -240,9 +278,9 @@ export function buildReport(d) {
       from: windowMatches.length ? windowMatches[windowMatches.length - 1].match_date : null,
       to: windowMatches.length ? windowMatches[0].match_date : null,
     },
-    base: shapeSummary(windowMatches, shapesByMatch, positionsByMatch, 'base', people, playerMembers),
-    inPossession: shapeSummary(windowMatches, shapesByMatch, positionsByMatch, 'in_possession', people, playerMembers),
-    outOfPossession: shapeSummary(windowMatches, shapesByMatch, positionsByMatch, 'out_of_possession', people, playerMembers),
+    base: shapeSummary(windowMatches, shapesByMatch, positionsByMatch, 'base', people, playerMembers, sourceByMatch),
+    inPossession: shapeSummary(windowMatches, shapesByMatch, positionsByMatch, 'in_possession', people, playerMembers, sourceByMatch),
+    outOfPossession: shapeSummary(windowMatches, shapesByMatch, positionsByMatch, 'out_of_possession', people, playerMembers, sourceByMatch, structByMatch),
     substitutions: substitutionSummary(windowMatches, subsByMatch, positionsByMatch, people, playerMembers),
     // 「基本 → 保持 → 非保持」の組み合わせ（システム）の出現回数
     combos: distribution(windowMatches.map((m) => {

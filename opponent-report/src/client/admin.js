@@ -3,6 +3,7 @@ import { startSession } from './session.js';
 import {
   listTeams, listRoster, importBundle, exportTeam, uploadImage, photoDataUrl,
   listMembers, addMember, removeMember, listIngest, requestIngest, registerOfficialTeam,
+  listShapeRequests, requestShapes, registerSkillcornerTeam,
 } from './store.js';
 import { ID_RE } from '../shared/import.js';
 
@@ -101,6 +102,54 @@ async function request(teamId, force) {
   await loadOfficial().catch(() => {});
 }
 
+function warningsCell(r) {
+  const msg = document.createElement('div');
+  msg.textContent = r?.message || '';
+  if (r?.warnings?.length) {
+    const d = document.createElement('details');
+    d.append(Object.assign(document.createElement('summary'), { textContent: `注意 ${r.warnings.length} 件` }));
+    d.append(Object.assign(document.createElement('pre'), { className: 'log', textContent: r.warnings.join('\n') }));
+    msg.append(d);
+  }
+  return msg;
+}
+
+async function loadSkillcorner() {
+  const [teams, reqs] = await Promise.all([listTeams(), listShapeRequests()]);
+  const sel = $('sc-team');
+  const prev = sel.value;
+  sel.replaceChildren(...teams.map((t) => Object.assign(document.createElement('option'), { value: t.id, textContent: `${t.name_ja}${t.skillcorner_team_id ? `（ID ${t.skillcorner_team_id}）` : ''}` })));
+  if (prev && teams.some((t) => t.id === prev)) sel.value = prev;
+  const body = $('sc-list');
+  body.replaceChildren();
+  const linked = teams.filter((t) => t.skillcorner_team_id);
+  for (const t of linked) {
+    const r = reqs.get(t.id);
+    const tr = document.createElement('tr');
+    const badge = Object.assign(document.createElement('span'), { className: `badge ${r?.status || ''}`, textContent: INGEST[r?.status] || '未取得' });
+    const busy = r && ['pending', 'running'].includes(r.status);
+    const btn = Object.assign(document.createElement('button'), { type: 'button', textContent: '今すぐ取得', disabled: busy });
+    btn.addEventListener('click', async () => {
+      try {
+        await requestShapes(t.id);
+        status('sc-status', '取得を依頼しました。反映まで 10〜25 分ほどかかります');
+      } catch (e) {
+        status('sc-status', e.code === 'permission-denied' ? '依頼できません（処理待ち・取得中の間はできません）' : e.message, true);
+      }
+      await loadSkillcorner().catch(() => {});
+    });
+    tr.append(cell(t.name_ja), cell(String(t.skillcorner_team_id), 'mono'), cell(badge), cell(fmt(t.skillcorner_fetched_at)), cell(warningsCell(r)), cell(btn));
+    body.appendChild(tr);
+  }
+  if (!linked.length) {
+    const tr = document.createElement('tr');
+    const td = cell('まだ登録されていません');
+    td.colSpan = 6;
+    tr.append(td);
+    body.appendChild(tr);
+  }
+}
+
 async function loadTeams() {
   const teams = await listTeams();
   const sel = $('team');
@@ -175,7 +224,7 @@ async function init({ user }) {
         return;
       }
       log.textContent = `投入しました（${r.writes} 件）\n${JSON.stringify(r.counts, null, 2)}${r.warnings.length ? `\n\n注意:\n${r.warnings.join('\n')}` : ''}`;
-      await loadTeams();
+      await Promise.all([loadTeams(), loadSkillcorner()]);
     } catch (e) {
       log.textContent = `書き込みに失敗しました：${e.message}（途中まで書き込まれている可能性があります。同じファイルをもう一度投入すると揃います）`;
     }
@@ -227,15 +276,31 @@ async function init({ user }) {
       await registerOfficialTeam({ id, name_ja: name, official_url: url });
       status('official-status', `${name} を登録し、取得を依頼しました。反映まで 5〜20 分ほどかかります`);
       for (const k of ['official-id', 'official-name', 'official-url']) $(k).value = '';
-      await Promise.all([loadOfficial(), loadTeams()]);
+      await Promise.all([loadOfficial(), loadTeams(), loadSkillcorner()]);
     } catch (e) {
       status('official-status', e.code === 'permission-denied' ? '登録できません（処理待ち・取得中の間は依頼できません）' : e.message, true);
+    }
+  });
+
+  $('btn-sc-register').addEventListener('click', async () => {
+    const teamId = $('sc-team').value;
+    const scId = Number($('sc-id').value);
+    if (!teamId) { status('sc-status', 'チームを選んでください（先に公式サイトの登録か JSON の投入でチームを作ります）', true); return; }
+    if (!Number.isInteger(scId) || scId <= 0) { status('sc-status', 'SkillCorner のチーム ID を数字で入力してください', true); return; }
+    try {
+      await registerSkillcornerTeam(teamId, scId);
+      status('sc-status', '登録し、取得を依頼しました。反映まで 10〜25 分ほどかかります');
+      $('sc-id').value = '';
+      await loadSkillcorner();
+    } catch (e) {
+      status('sc-status', e.code === 'permission-denied' ? '登録できません（処理待ち・取得中の間は依頼できません）' : e.message, true);
     }
   });
 
   $('team').addEventListener('change', loadPeople);
   await Promise.all([
     loadOfficial().catch((e) => status('official-status', e.message, true)),
+    loadSkillcorner().catch((e) => status('sc-status', e.message, true)),
     loadMembers().catch((e) => status('member-status', e.message, true)),
     loadTeams().catch((e) => status('people-status', e.message, true)),
   ]);

@@ -66,6 +66,25 @@
     </section>
 
     <section class="panel">
+      <h2>SkillCorner からの形の推定</h2>
+      <p class="status">チームに SkillCorner のチーム ID を登録すると、SkillCorner の試合データ（直近 15 試合）から保持時・非保持時の形を推定し、試合の記録に追加します（試合がまだ登録されていなければ、日付・相手・スコアも登録します）。取得は 10 分ごとに確認され、反映まで 10〜25 分ほどかかります。登録後は毎晩自動で更新します。分析担当が入力した形（JSON の shapes）があれば、そちらを優先します。チーム ID は、GitHub の Actions →「Opponent report — SkillCorner shapes」→「Run workflow」でチーム名を入れて検索できます。</p>
+      <div class="row">
+        <label>チーム
+          <select id="sc-team"></select>
+        </label>
+        <label>SkillCorner のチーム ID（数字）
+          <input type="number" id="sc-id" min="1" step="1" inputmode="numeric" autocomplete="off" placeholder="例 2158">
+        </label>
+        <button type="button" id="btn-sc-register" class="primary">登録して取得</button>
+      </div>
+      <p id="sc-status" class="status" role="status"></p>
+      <table class="list">
+        <thead><tr><th>チーム</th><th>SkillCorner ID</th><th>状態</th><th>最終取得</th><th>メッセージ</th><th></th></tr></thead>
+        <tbody id="sc-list"></tbody>
+      </table>
+    </section>
+
+    <section class="panel">
       <h2>データの投入（JSON）</h2>
       <p class="status">形式は README の「データ投入用 JSON」を参照。チーム・人物・試合などを 1 つの JSON でまとめて登録・更新します（含めた項目だけを更新）。</p>
       <div class="row">

@@ -117,3 +117,24 @@ test('公式サイトからの取得依頼：メンバーは依頼できるが�
   await assertSucceeds(setDoc(doc(viewer, 'ingestRequests/t1'), req('viewer@example.com')));
   await assertSucceeds(deleteDoc(doc(admin, 'ingestRequests/t1')));
 });
+
+test('SkillCorner からの推定の依頼：メンバーは依頼できるが、状態の書き換え・連打はできない', async () => {
+  const req = (email, extra = {}) => ({ team_id: 't1', status: 'pending', requested_by: email, requested_at: serverTimestamp(), ...extra });
+  const viewer = user('viewer@example.com');
+  const admin = user('admin@example.com');
+  await assertFails(setDoc(doc(user('stranger@example.com'), 'shapeRequests/t1'), req('stranger@example.com')));
+  await assertFails(setDoc(doc(viewer, 'shapeRequests/t1'), req('viewer@example.com', { status: 'done' })));
+  await assertFails(setDoc(doc(viewer, 'shapeRequests/t1'), req('admin@example.com')));
+  await assertFails(setDoc(doc(viewer, 'shapeRequests/t1'), req('viewer@example.com', { summary: { matches: 1 } })));
+  await assertFails(setDoc(doc(viewer, 'shapeRequests/nope'), { ...req('viewer@example.com'), team_id: 'nope' }));
+  await assertSucceeds(setDoc(doc(viewer, 'shapeRequests/t1'), req('viewer@example.com')));
+  await assertSucceeds(getDoc(doc(viewer, 'shapeRequests/t1')));
+  await assertFails(setDoc(doc(admin, 'shapeRequests/t1'), req('admin@example.com')));
+  await assertFails(deleteDoc(doc(viewer, 'shapeRequests/t1')));
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'shapeRequests/t1'), { team_id: 't1', status: 'done', requested_by: 'viewer@example.com', requested_at: Timestamp.now() }));
+  await assertFails(setDoc(doc(viewer, 'shapeRequests/t1'), req('viewer@example.com')));
+  await assertSucceeds(setDoc(doc(admin, 'shapeRequests/t1'), req('admin@example.com')));
+  // 推定結果（shapes_auto）は管理者なら書けるが、閲覧者は書けない（通常は取得処理だけが書く）
+  await assertFails(setDoc(doc(viewer, 'teams/t1/matches/m1'), { shapes_auto: {} }, { merge: true }));
+  await assertSucceeds(deleteDoc(doc(admin, 'shapeRequests/t1')));
+});

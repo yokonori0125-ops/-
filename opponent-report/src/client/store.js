@@ -81,7 +81,10 @@ export async function listTeams() {
 }
 
 /** レポート用データを Firestore から集め、src/shared/report.js で集計する */
-export async function loadReport(teamId, asOf, windowSize) {
+/**
+ * @param {{useEstimates?: boolean}} [o]  useEstimates：形の手入力がない局面は SkillCorner の推定（shapes_auto）を使う（既定 true）
+ */
+export async function loadReport(teamId, asOf, windowSize, { useEstimates = true } = {}) {
   if (!ID_RE.test(teamId)) throw new Error('チームが不正です');
   const teamSnap = await getDoc(doc(db, 'teams', teamId));
   if (!teamSnap.exists()) throw new Error('チームが見つかりません');
@@ -100,20 +103,38 @@ export async function loadReport(teamId, asOf, windowSize) {
   const shapes = [];
   const positions = [];
   const substitutions = [];
+  const structures = [];
+  const scPeople = new Map(); // 名簿と対応しなかった SkillCorner の選手（図に表記名を出すための仮の人物）
   const personIds = new Set(memberships.map((m) => m.person_id));
   for (const m of matchDocs) {
     const c = comps.get(m.competition_id);
-    const { shapes: sh, substitutions: subs, ...rest } = m;
+    const { shapes: sh, substitutions: subs, shapes_auto: auto, ...rest } = m;
     matches.push({
       goals_for: null, goals_against: null, decided_in: 'regular', ...rest,
       competition_category: c?.category ?? null, competition_name: c?.name_ja ?? m.competition_id, competition_short: c?.short_name ?? null,
     });
     for (const [phase, s] of Object.entries(sh || {})) {
-      shapes.push({ match_id: m.id, phase, formation: s.formation });
+      shapes.push({ match_id: m.id, phase, formation: s.formation, source: 'manual' });
       for (const [slot, pid] of Object.entries(s.positions || {})) {
         positions.push({ match_id: m.id, phase, slot, person_id: pid });
         personIds.add(pid);
       }
+    }
+    // SkillCorner の推定：手入力のない局面だけに使う
+    for (const phase of useEstimates ? ['in_possession', 'out_of_possession'] : []) {
+      const s = auto?.[phase];
+      if (sh?.[phase] || !s?.formation) continue;
+      shapes.push({ match_id: m.id, phase, formation: s.formation, source: 'auto' });
+      for (const [slot, sp] of Object.entries(s.players || {})) {
+        let pid = s.positions?.[slot];
+        if (pid) personIds.add(pid);
+        else if (sp?.id != null) {
+          pid = `sc-${sp.id}`;
+          scPeople.set(pid, { id: pid, name_ja: sp.name || pid, sc_number: sp.number ?? null });
+        }
+        if (pid) positions.push({ match_id: m.id, phase, slot, person_id: pid });
+      }
+      if (phase === 'out_of_possession' && s.dist?.length) structures.push({ match_id: m.id, moments: s.moments, dist: s.dist });
     }
     (subs || []).forEach((s, i) => {
       substitutions.push({ match_id: m.id, seq: i + 1, minute: s.minute, player_out_id: s.out, player_in_id: s.in });
@@ -124,10 +145,11 @@ export async function loadReport(teamId, asOf, windowSize) {
   const people = (await Promise.all([...personIds].filter((id) => ID_RE.test(id)).map((id) => getDoc(doc(db, 'people', id)))))
     .filter((s) => s.exists())
     .map((s) => s.data());
+  people.push(...scPeople.values());
   const careers = people.flatMap((p) => (p.coaching_career || []).map((c, i) => ({ person_id: p.id, seq: i + 1, ...c })));
   const notes = Object.entries(team.notes || {}).map(([key, body]) => ({ key, body }));
   return buildReport({
-    team, asOf, window: windowSize, matches, shapes, positions, substitutions,
+    team, asOf, window: windowSize, matches, shapes, positions, substitutions, structures,
     memberships, people, seasonRecords: rows(recordSnap), careers, notes,
   });
 }
@@ -165,7 +187,7 @@ export async function exportTeam(teamId) {
   const teamSnap = await getDoc(doc(db, 'teams', teamId));
   if (!teamSnap.exists()) throw new Error('チームが見つかりません');
   // 自動取得の管理情報は書き出さない（再投入できる形にする）
-  const strip = ({ updated_at, auto, official_fetched_at, official_status, ...rest }) => Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== null && v !== undefined));
+  const strip = ({ updated_at, auto, official_fetched_at, official_status, shapes_auto, sc_match_id, skillcorner_fetched_at, skillcorner_status, ...rest }) => Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== null && v !== undefined));
   const { notes = {}, ...team } = strip(teamSnap.data());
   const [rosterSnap, matchSnap, recordSnap, compSnap] = await Promise.all([
     getDocs(collection(db, 'teams', teamId, 'roster')),
@@ -257,6 +279,33 @@ export async function requestIngest(teamId, { force = false } = {}) {
 /** 取得の状況を見張る。cb(依頼の内容 | null) */
 export function watchIngest(teamId, cb, onError = () => {}) {
   return onSnapshot(doc(db, 'ingestRequests', teamId), (s) => cb(s.exists() ? s.data() : null), onError);
+}
+
+// ---- SkillCorner からの形の推定 ----
+
+/** 推定を依頼する（取得処理は GitHub Actions が 10 分ごとに確認して実行する） */
+export async function requestShapes(teamId) {
+  if (!ID_RE.test(teamId)) throw new Error('チームが不正です');
+  await setDoc(doc(db, 'shapeRequests', teamId), { team_id: teamId, status: 'pending', requested_by: myEmail, requested_at: serverTimestamp() });
+}
+
+/** 推定の状況を見張る。cb(依頼の内容 | null) */
+export function watchShapes(teamId, cb, onError = () => {}) {
+  return onSnapshot(doc(db, 'shapeRequests', teamId), (s) => cb(s.exists() ? s.data() : null), onError);
+}
+
+export async function listShapeRequests() {
+  const snap = await getDocs(collection(db, 'shapeRequests'));
+  return new Map(snap.docs.map((d) => [d.id, d.data()]));
+}
+
+/** チームに SkillCorner のチーム ID を登録（または変更）して、推定を依頼する */
+export async function registerSkillcornerTeam(teamId, scTeamId) {
+  if (!ID_RE.test(teamId)) throw new Error('チームが不正です');
+  if (!Number.isInteger(scTeamId) || scTeamId <= 0) throw new Error('SkillCorner のチーム ID は正の整数で入力してください');
+  if (!(await getTeam(teamId))) throw new Error('チームが見つかりません');
+  await setDoc(doc(db, 'teams', teamId), { skillcorner_team_id: scTeamId, updated_at: serverTimestamp() }, { merge: true });
+  await requestShapes(teamId);
 }
 
 export async function getTeam(teamId) {

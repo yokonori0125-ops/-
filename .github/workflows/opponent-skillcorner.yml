@@ -1,0 +1,102 @@
+name: Opponent report — SkillCorner shapes (worker)
+
+# SkillCorner API から対戦相手の試合を取得し、保持時・非保持時の形を推定して Firestore に登録する処理係。
+# - 10 分ごと：画面からの依頼（shapeRequests の status が pending）があれば処理する。依頼がなければ 1 分ほどで終わる。
+# - 毎晩 03:41（日本時間）：SkillCorner のチーム ID が登録されたチームすべての依頼を作って処理する（新しい試合だけ計算）。
+# - 手動実行（Run workflow）：search にチーム名の一部を入れると、SkillCorner のチーム ID を検索して Summary に出す。
+# SkillCorner の認証はシークレット SKILLCORNER_USERNAME・SKILLCORNER_PASSWORD（クラウドの Claude からは skillcorner.com に届かないため、ここで呼ぶ）。
+# スケジュール実行は main ブランチの内容で動く。
+on:
+  schedule:
+    - cron: '7-59/10 * * * *'
+    - cron: '41 18 * * *'
+  workflow_dispatch:
+    inputs:
+      search:
+        description: 'SkillCorner のチーム ID を探す（チーム名の一部。空なら通常の処理）'
+        type: string
+        default: ''
+      refresh_stale:
+        description: '登録済みの全チームの依頼も作る'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opponent-skillcorner
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: opponent-report
+
+jobs:
+  shapes:
+    runs-on: ubuntu-latest
+    # 取得中のまま 30 分たった依頼は次回の確認で失敗扱いになる。それより短く打ち切る
+    timeout-minutes: 25
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.OPPONENT_FIREBASE_SERVICE_ACCOUNT }}
+      FIREBASE_PROJECT_ID: ${{ secrets.OPPONENT_FIREBASE_PROJECT_ID }}
+      FIRESTORE_DATABASE_ID: ${{ vars.OPPONENT_FIRESTORE_DATABASE_ID || 'default' }}
+      SKILLCORNER_USERNAME: ${{ secrets.SKILLCORNER_USERNAME }}
+      SKILLCORNER_PASSWORD: ${{ secrets.SKILLCORNER_PASSWORD }}
+      SEARCH: ${{ inputs.search }}
+      REFRESH_STALE: ${{ (github.event_name == 'schedule' && github.event.schedule == '41 18 * * *') || inputs.refresh_stale == true }}
+    steps:
+      - name: Check secrets
+        id: secrets
+        run: |
+          if [ -z "$SKILLCORNER_USERNAME" ] || [ -z "$SKILLCORNER_PASSWORD" ]; then
+            # 10 分ごとに失敗通知が届かないよう、失敗にはせず止める
+            echo "::warning::SKILLCORNER_USERNAME / SKILLCORNER_PASSWORD が未登録のため、何もしません"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$SEARCH" ] && { [ -z "$FIREBASE_SERVICE_ACCOUNT" ] || [ -z "$FIREBASE_PROJECT_ID" ]; }; then
+            echo "::warning::OPPONENT_FIREBASE_SERVICE_ACCOUNT / OPPONENT_FIREBASE_PROJECT_ID が未登録のため、何もしません"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+        working-directory: .
+      - if: steps.secrets.outputs.ready == 'true'
+        uses: actions/checkout@v4
+      - if: steps.secrets.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - if: steps.secrets.outputs.ready == 'true'
+        id: modules
+        uses: actions/cache@v4
+        with:
+          path: opponent-report/node_modules
+          key: ingest-node-modules-${{ runner.os }}-node22-${{ hashFiles('opponent-report/package-lock.json') }}
+      - if: steps.secrets.outputs.ready == 'true' && steps.modules.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
+      - name: Search SkillCorner teams
+        if: steps.secrets.outputs.ready == 'true' && env.SEARCH != ''
+        run: node scripts/ingest-skillcorner.mjs --search "$SEARCH"
+      - name: Write service account key
+        if: steps.secrets.outputs.ready == 'true' && env.SEARCH == ''
+        run: |
+          umask 077
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+      - name: Check requests
+        id: check
+        if: steps.secrets.outputs.ready == 'true' && env.SEARCH == ''
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: |
+          extra=""
+          [ "$REFRESH_STALE" = "true" ] && extra="--refresh-stale"
+          node scripts/ingest-skillcorner.mjs --project "$FIREBASE_PROJECT_ID" --database "$FIRESTORE_DATABASE_ID" --check $extra
+      - name: Process requests
+        if: steps.check.outputs.pending != '' && steps.check.outputs.pending != '0'
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: node scripts/ingest-skillcorner.mjs --project "$FIREBASE_PROJECT_ID" --database "$FIRESTORE_DATABASE_ID" --process --limit 4
+      - name: Remove service account key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"
+        working-directory: .

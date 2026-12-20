@@ -1,14 +1,19 @@
 # 試作：SkillCorner データからの形の推定（一時的な置き場所）
 
 SkillCorner の API から、対戦相手の直近の試合（結果・先発と役割・交代・監督・データの品質）と、
-**保持時／非保持時の形**を取り出す試作です。アプリのビルドやテストには含まれません。
-本番に組み込む前に、分析担当の判断との突き合わせが必要です（「限界」を参照）。
+**保持時／非保持時の形**を取り出す試作です。
+
+**本番への組み込み（2026-12-20）**：ここで決めた方法（`estimate.mjs`）は `src/skillcorner/estimate.mjs` に移し、
+アプリの取得処理（`scripts/ingest-skillcorner.mjs`、GitHub Actions）が使っています。この試作の `estimate.mjs`・`api.mjs` は
+本番のコードを読み込むだけなので、`node opendata.mjs compare` は本番と同じ計算で下の表を再現します。
+本番で使う役割の平均位置（`data/skillcorner-role-prior.json`）は `node opendata.mjs prior` で作り直せます。
+推定は分析担当の確認前の参考値として資料に出します（「限界」を参照）。
 
 | ファイル | 内容 |
 | --- | --- |
 | `poc.mjs` | API の PoC（大会一覧、試合、形の推定）。応答は `.cache/api/` に保存 |
 | `api.mjs` | API の最小クライアント（認証は環境の Network secret に任せる） |
-| `estimate.mjs` | トラッキングを使わない形の推定（今の契約で使う方法） |
+| `estimate.mjs` | トラッキングを使わない形の推定（今の契約で使う方法。本体は `src/skillcorner/estimate.mjs`） |
 | `shapes.mjs` | トラッキングによる形の推定（`shapes.py` の Node.js 版。結果は完全に一致） |
 | `opendata.mjs` | SkillCorner Open Data での正解づくりと、方法の比較 |
 | `shapes.py` | 最初の試作（参照用） |
@@ -37,6 +42,7 @@ node poc.mjs teams Jeonbuk       # チーム ID を探す
 node poc.mjs matches 2158 10     # 直近 10 試合の結果、先発、交代、監督、品質
 node poc.mjs estimate 2158 10    # 保持時・非保持時の形
 node opendata.mjs compare        # 方法の比較（下の表を再現）
+node opendata.mjs prior          # 本番用の役割の平均位置（../../data/skillcorner-role-prior.json）を作り直す
 ```
 
 ## 契約で使えるデータ（2026-12-20 時点）

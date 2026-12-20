@@ -3,7 +3,7 @@ import { buildSlides, imageUrls, SLIDE_W } from './slides.js';
 import { renderSlideHTML, FONT } from './render-html.js';
 import { canvasMeasurer } from './text.js';
 import { ImageStore } from './images.js';
-import { listTeams, loadReport as fetchReport, photoDataUrl, requestIngest, watchIngest, getTeam } from './store.js';
+import { listTeams, loadReport as fetchReport, photoDataUrl, requestIngest, watchIngest, getTeam, requestShapes, watchShapes } from './store.js';
 import { startSession } from './session.js';
 
 const $ = (id) => document.getElementById(id);
@@ -137,14 +137,66 @@ async function watchOfficial(teamId) {
   }, () => { $('official-box').hidden = true; });
 }
 
+// ---- SkillCorner からの形の推定 ----
+// SkillCorner のチーム ID が登録されたチームは、毎晩と依頼時に GitHub Actions が試合を取得して形を推定する。
+// 取得が終わると、この画面が自動で読み込み直す。
+let unwatchSc = null;
+let watchedScTeam = null;
+const SC_STATE = {
+  pending: 'SkillCorner からの取得を待っています（反映まで 10〜25 分ほど）',
+  running: 'SkillCorner から取得して形を推定しています…',
+};
+
+function showSkillcorner(req, team) {
+  const el = $('sc-status');
+  const status = req?.status;
+  el.classList.toggle('error', status === 'error');
+  el.classList.toggle('busy', status === 'pending' || status === 'running');
+  if (status === 'pending' || status === 'running') el.textContent = SC_STATE[status];
+  else if (status === 'error') el.textContent = `SkillCorner からの取得に失敗しました：${req.message || ''}`;
+  else if (team?.skillcorner_fetched_at) el.textContent = `SkillCorner の推定：${fmt(team.skillcorner_fetched_at)} に更新${req?.message ? `（${req.message}）` : ''}`;
+  else el.textContent = 'SkillCorner からはまだ取得していません';
+  $('btn-sc').hidden = myRole !== 'admin' || status === 'pending' || status === 'running';
+}
+
+async function watchSkillcorner(teamId) {
+  if (watchedScTeam === teamId) return;
+  unwatchSc?.();
+  unwatchSc = null;
+  watchedScTeam = teamId;
+  const team = await getTeam(teamId).catch(() => null);
+  if (watchedScTeam !== teamId) return;
+  $('sc-box').hidden = !team?.skillcorner_team_id;
+  if (!team?.skillcorner_team_id) return;
+  let first = true;
+  let last = null;
+  let current = team;
+  unwatchSc = watchShapes(teamId, async (req) => {
+    const finished = req?.finished_at?.toMillis?.() ?? null;
+    if (first) {
+      first = false;
+      last = finished;
+    } else if (finished && finished !== last && req.status === 'done') {
+      last = finished;
+      current = (await getTeam(teamId).catch(() => null)) || current;
+      if (watchedScTeam === teamId && $('team').value === teamId) {
+        setStatus('SkillCorner の推定を反映して読み込み直しています…');
+        await loadReport();
+      }
+    }
+    if (watchedScTeam === teamId) showSkillcorner(req, current);
+  }, () => { $('sc-box').hidden = true; });
+}
+
 async function loadReport() {
   const team = $('team').value;
   if (!team) return;
   watchOfficial(team);
+  watchSkillcorner(team);
   const seq = ++reqSeq;
   setStatus('データを読み込んでいます…');
   try {
-    const r = await fetchReport(team, $('asOf').value, Number($('window').value) || 10);
+    const r = await fetchReport(team, $('asOf').value, Number($('window').value) || 10, { useEstimates: $('useEstimates').checked });
     if (seq !== reqSeq) return;
     report = r;
     if (notesTeam !== team) {
@@ -152,7 +204,9 @@ async function loadReport() {
       $('note-personality').value = r.manager?.personality || '';
       for (const k of NOTE_KEYS.slice(1)) $(`note-${k}`).value = r.notes[k] || '';
     }
-    setStatus(`${r.team.name}：直近の公式戦 ${r.recent.all.summary.played} 試合、監督 ${r.manager ? r.manager.name : '未登録'}`);
+    const est = r.system.inPossession.estimated || r.system.outOfPossession.estimated
+      ? `、形の推定（SkillCorner）保持 ${r.system.inPossession.estimated}・非保持 ${r.system.outOfPossession.estimated} 試合` : '';
+    setStatus(`${r.team.name}：直近の公式戦 ${r.recent.all.summary.played} 試合、監督 ${r.manager ? r.manager.name : '未登録'}${est}`);
     await renderPreview();
   } catch (e) {
     if (seq !== reqSeq) return;
@@ -213,6 +267,13 @@ async function init({ role }) {
       setStatus(e.code === 'permission-denied' ? '少し時間をおいてから再取得してください（同じチームは 10 分に 1 回まで）' : e.message, true);
     }
   });
+  $('btn-sc').addEventListener('click', async () => {
+    try {
+      await requestShapes($('team').value);
+    } catch (e) {
+      setStatus(e.code === 'permission-denied' ? '少し時間をおいてから再取得してください（同じチームは 10 分に 1 回まで）' : e.message, true);
+    }
+  });
   $('asOf').value = localToday();
   await Promise.all([document.fonts.load(`400 12px "${FONT}"`), document.fonts.load(`700 12px "${FONT}"`)]);
   measure = canvasMeasurer(FONT);
@@ -236,7 +297,7 @@ async function init({ role }) {
     setStatus(`チーム一覧を読み込めません：${e.message}`, true);
     return;
   }
-  for (const id of ['team', 'asOf', 'window']) $(id).addEventListener('change', loadReport);
+  for (const id of ['team', 'asOf', 'window', 'useEstimates']) $(id).addEventListener('change', loadReport);
   for (const id of ['matchLabel', 'matchDate', 'author', 'classification', ...NOTE_KEYS.map((k) => `note-${k}`), ...SECTION_KEYS.map((k) => `sec-${k}`)]) {
     $(id).addEventListener('input', schedulePreview);
   }

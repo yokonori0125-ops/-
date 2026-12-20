@@ -357,12 +357,15 @@ function systemSummary(ctx) {
   const { report, opts, th } = ctx;
   const sys = report.system;
   frame(s, '③ 基本システム', '3-1　サマリー');
-  const base = sys.base;
+  // 基本フォーメーションの記録がなく、保持時の形（推定を含む）があれば、それを代わりに示す
+  const useIp = !sys.base.formation && Boolean(sys.inPossession.formation);
+  const base = useIp ? sys.inPossession : sys.base;
+  const kindLabel = useIp ? `最も多い保持時の形${base.estimated ? '（SkillCorner の推定を含む）' : ''}` : '最も多く使われた基本フォーメーション';
   const lw = 6.0;
   const ph = (lw * 68) / 105;
   // 左上：最多フォーメーション
   s.text(MX, 1.4, 2.2, 0.55, base.formation || '記録なし', { size: 26, bold: true, color: th.accentText, valign: 'middle', fit: true, min: 14, maxLines: 1 });
-  s.text(MX + 2.2, 1.4, lw - 2.2, 0.55, base.formation ? `最も多く使われた基本フォーメーション\n直近${sys.window.used}試合中 ${base.count}試合（${pct(base.count / Math.max(1, sys.window.used))}）` : '形の記録がありません', { size: 10, color: C.sub, valign: 'middle' });
+  s.text(MX + 2.2, 1.4, lw - 2.2, 0.55, base.formation ? `${kindLabel}\n直近${sys.window.used}試合中 ${base.count}試合（${pct(base.count / Math.max(1, sys.window.used))}）` : '形の記録がありません', { size: 10, color: C.sub, valign: 'middle', fit: true, min: 7, maxLines: 2 });
   const P = pitchH(MX, 2.02, lw, ph, s);
   if (base.formation) playersOnPitch(s, P, base.slots);
   // 使用率の帯
@@ -378,10 +381,16 @@ function systemSummary(ctx) {
       bx += w;
     });
     const legend = base.dist.map((d) => `${d.value} ${d.count}試合`).join('　');
-    s.text(MX, by + 0.3, lw, 0.24, `使用率（基本フォーメーション）：${legend}`, { size: 8.5, color: C.sub, fit: true, min: 6.5, maxLines: 1 });
+    s.text(MX, by + 0.3, lw, 0.24, `使用率（${useIp ? '保持時の形' : '基本フォーメーション'}）：${legend}`, { size: 8.5, color: C.sub, fit: true, min: 6.5, maxLines: 1 });
   }
   const combo = sys.combos[0];
+  const ip = sys.inPossession;
+  const oop = sys.outOfPossession;
   if (combo) s.text(MX, by + 0.56, lw, 0.3, `主なシステム：基本 ${combo.base} → 保持 ${combo.inPossession} → 非保持 ${combo.outOfPossession}（${combo.count}試合）`, { size: 10, bold: true, fit: true, min: 7, maxLines: 1 });
+  else if (ip.formation || oop.formation) {
+    const est = ip.estimated || oop.estimated ? '（SkillCorner の推定を含む）' : '';
+    s.text(MX, by + 0.56, lw, 0.3, `主な形：保持 ${ip.formation || '—'} → 非保持 ${oop.formation || '—'}${est}`, { size: 10, bold: true, fit: true, min: 7, maxLines: 1 });
+  }
 
   // 右：概要メモ
   const rx = MX + lw + 0.35;
@@ -409,15 +418,25 @@ function systemSummary(ctx) {
       s.text(rx, sy + 0.3, rw, 0.5, `ポジション別：${subs.patterns.slice(0, 4).map((p) => `${p.out}→${p.in} ${p.count}回`).join('、')}`, { size: 9.5, color: C.sub, fit: true, min: 7, maxLines: 2 });
     }
   }
-  s.text(MX, 6.78, CW, 0.26, windowNote(report), { size: 8.5, color: C.faint });
+  s.text(MX, 6.76, CW, 0.3, windowNote(report), { size: 8.5, color: C.faint, fit: true, min: 6.5, maxLines: 2 });
   return s;
 }
 
 function windowNote(report) {
   const w = report.system.window;
+  const sys = report.system;
+  const est = sys.inPossession.estimated || sys.outOfPossession.estimated
+    ? '「推定」は手入力のない試合に SkillCorner のデータから算出した参考値（保持時：選手の役割とイベント位置、非保持時：守備ブロックの判定）。'
+    : '';
   return w.used
-    ? `集計対象：直近${w.used}試合（${fmtDate(w.from, false)}〜${fmtDate(w.to, false)}、全公式戦）。選手は各ポジションで最も多く起用された選手。`
+    ? `集計対象：直近${w.used}試合（${fmtDate(w.from, false)}〜${fmtDate(w.to, false)}、全公式戦）。選手は各ポジションで最も多く起用された選手。${est}`
     : '集計対象の試合がありません。';
+}
+
+/** 「10試合中 7試合（推定 10）」 */
+function shareText(shape) {
+  if (!shape.formation) return '';
+  return `${shape.total}試合中 ${shape.count}試合${shape.estimated ? `（うち推定 ${shape.estimated}）` : ''}`;
 }
 
 function systemPhases(ctx) {
@@ -425,7 +444,9 @@ function systemPhases(ctx) {
   const { report, opts, th } = ctx;
   frame(s, '③ 基本システム', '3-2　保持時／3-3　非保持時のフォーメーション');
   const colW = (CW - 0.3) / 2;
-  const ph = (colW * 68) / 105;
+  // 非保持時の守備ブロックの内訳を出すときは、その分だけピッチを低くする（メモ欄を残す）
+  const stH = report.system.outOfPossession.structure ? 0.55 : 0;
+  const ph = Math.min((colW * 68) / 105, 6.72 - 1.98 - 0.14 - stH - 0.62);
   const parts = [
     ['3-2　保持時', report.system.inPossession, opts.notes.in_possession ?? report.notes.in_possession],
     ['3-3　非保持時', report.system.outOfPossession, opts.notes.out_of_possession ?? report.notes.out_of_possession],
@@ -435,17 +456,32 @@ function systemPhases(ctx) {
     s.rect(x, 1.49, 0.08, 0.3, { fill: th.accent });
     s.text(x + 0.18, 1.45, 2.4, 0.38, label, { size: 14, bold: true, valign: 'middle' });
     s.text(x + 2.4, 1.45, 1.6, 0.38, shape.formation || '記録なし', { size: 20, bold: true, color: th.accentText, valign: 'middle' });
-    const share = shape.formation ? `${shape.total}試合中 ${shape.count}試合` : '';
     const others = shape.dist.slice(1, 3).map((d) => `${d.value} ${d.count}試合`).join('、');
-    s.text(x + 4.0, 1.42, colW - 4.0, 0.46, [share, others ? `ほか ${others}` : ''].filter(Boolean).join('\n'), { size: 9, color: C.sub, align: 'right', valign: 'middle', fit: true, min: 6.5, maxLines: 2 });
+    s.text(x + 4.0, 1.42, colW - 4.0, 0.46, [shareText(shape), others ? `ほか ${others}` : ''].filter(Boolean).join('\n'), { size: 9, color: C.sub, align: 'right', valign: 'middle', fit: true, min: 6.5, maxLines: 2 });
     const P = pitchH(x, 1.98, colW, ph, s);
     if (shape.formation) playersOnPitch(s, P, shape.slots, { marker: 0.44 });
-    const ny = 1.98 + ph + 0.14;
+    if (shape.estimated) s.text(x + 0.12, 1.98 + 0.06, 2.2, 0.22, `推定を含む（${shape.estimated}試合）`, { size: 8, bold: true, color: C.pitchLine });
+    let ny = 1.98 + ph + 0.14;
+    // 非保持時：守備ブロックの瞬間の分布（SkillCorner）。1 つの型に絞らずに示す
+    const st = shape.structure;
+    if (st) {
+      let bx = x;
+      st.dist.forEach((d, j) => {
+        const w = colW * d.share;
+        const fill = j === 0 ? th.accent : [C.sub, C.faint, 'B7C0CC', 'CDD3DC'][Math.min(3, j - 1)];
+        s.rect(bx, ny, w, 0.24, { fill, line: C.white, lineWidth: 1 });
+        if (w > 0.75) s.text(bx, ny, w, 0.24, `${d.shape} ${pct(d.share)}`, { size: 8, bold: true, color: j === 0 ? th.onAccent : C.white, align: 'center', valign: 'middle', fit: true, min: 6, maxLines: 1 });
+        bx += w;
+      });
+      const backs = st.back.slice(0, 3).map((b) => `${b.n}人 ${pct(b.share)}`).join('、');
+      s.text(x, ny + 0.27, colW, 0.22, `守備ブロックの内訳（${st.matches}試合・${st.moments}場面）：${st.dist.slice(0, 4).map((d) => `${d.shape} ${pct(d.share)}`).join('、')}／最終ライン ${backs}`, { size: 8, color: C.sub, fit: true, min: 6, maxLines: 1 });
+      ny += 0.55;
+    }
     const nh = 6.72 - ny;
     s.rect(x, ny, colW, nh, { fill: C.panel });
     s.text(x + 0.12, ny + 0.08, colW - 0.24, nh - 0.16, note || '（メモ未入力）', { size: 10.5, color: note ? C.ink : C.faint, fit: true, min: 7 });
   });
-  s.text(MX, 6.78, CW, 0.26, windowNote(report), { size: 8.5, color: C.faint });
+  s.text(MX, 6.76, CW, 0.3, windowNote(report), { size: 8.5, color: C.faint, fit: true, min: 6.5, maxLines: 2 });
   return s;
 }
 
