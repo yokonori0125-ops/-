@@ -3,7 +3,7 @@ import { buildSlides, imageUrls, SLIDE_W } from './slides.js';
 import { renderSlideHTML, FONT } from './render-html.js';
 import { canvasMeasurer } from './text.js';
 import { ImageStore } from './images.js';
-import { listTeams, loadReport as fetchReport, photoDataUrl, requestIngest, watchIngest, getTeam, requestShapes, watchShapes, chooseSkillcornerTeam } from './store.js';
+import { listTeams, loadReport as fetchReport, photoDataUrl, requestIngest, watchIngest, getTeam, requestShapes, watchShapes, chooseSkillcornerTeam, saveNameEnAndRematch } from './store.js';
 import { startSession } from './session.js';
 
 const $ = (id) => document.getElementById(id);
@@ -165,9 +165,10 @@ function showSkillcorner(req = scReq, team = scTeamDoc) {
     : team?.skillcorner_team_id ? `ID ${team.skillcorner_team_id}` : '';
   if (busy) el.textContent = SC_STATE[status];
   else if (status === 'review') {
+    const hasCand = Boolean(req?.candidates?.length || team?.skillcorner_candidates?.length);
     el.textContent = isAdmin
-      ? `${req.message || 'SkillCorner のチームを自動で決められませんでした'}。候補から選んでください`
-      : 'SkillCorner のチームを自動で決められませんでした（管理者が候補から選ぶと取得されます）';
+      ? `${req.message || 'SkillCorner のチームを自動で決められませんでした'}${hasCand ? '。候補から選ぶか、英字のチーム名を直してください' : ''}`
+      : `SkillCorner のチームを自動で決められませんでした（管理者が${hasCand ? '候補から選ぶか、' : ''}英字のチーム名を入れると取得されます）`;
   } else if (status === 'error') el.textContent = `SkillCorner からの取得に失敗しました：${req.message || ''}`;
   else if (team?.skillcorner_fetched_at) el.textContent = `SkillCorner の推定：${who ? `${who}、` : ''}${fmt(team.skillcorner_fetched_at)} に更新${req?.message ? `（${req.message}）` : ''}`;
   else el.textContent = 'SkillCorner からはまだ取得していません';
@@ -177,6 +178,9 @@ function showSkillcorner(req = scReq, team = scTeamDoc) {
   const picking = isAdmin && !busy && (status === 'review' || scPicking);
   $('sc-pick').hidden = !picking;
   if (picking) {
+    // 英字のチーム名（入力中の値は消さない）
+    const nameEl = $('sc-name-en');
+    if (document.activeElement !== nameEl && !nameEl.dataset.dirty) nameEl.value = team?.name_en || '';
     const sel = $('sc-candidates');
     sel.replaceChildren(...candidates.map((c) => Object.assign(document.createElement('option'), {
       value: String(c.id), textContent: `${c.name}（一致度 ${Math.round((c.score ?? 0) * 100)}%）`,
@@ -184,9 +188,11 @@ function showSkillcorner(req = scReq, team = scTeamDoc) {
     if (status !== 'review') sel.appendChild(Object.assign(document.createElement('option'), { value: '', textContent: 'チーム名から自動で照合し直す' }));
     if (team?.skillcorner_team_id && candidates.some((c) => c.id === team.skillcorner_team_id)) sel.value = String(team.skillcorner_team_id);
     $('btn-sc-pick').disabled = !sel.options.length;
+    $('sc-pick-list').hidden = !sel.options.length;
   }
   $('btn-sc').hidden = !isAdmin || busy || status === 'review';
-  $('btn-sc-change').hidden = !isAdmin || busy || picking || !team?.skillcorner_team_id;
+  $('btn-sc-change').hidden = !isAdmin || busy || picking;
+  $('btn-sc-change').textContent = team?.skillcorner_team_id ? 'SkillCorner のチームを変更' : '英字のチーム名を入れて照合';
 }
 
 async function watchSkillcorner(teamId) {
@@ -196,6 +202,7 @@ async function watchSkillcorner(teamId) {
   watchedScTeam = teamId;
   scPicking = false;
   scReq = null;
+  delete $('sc-name-en').dataset.dirty;
   const team = await getTeam(teamId).catch(() => null);
   if (watchedScTeam !== teamId) return;
   scTeamDoc = team;
@@ -312,6 +319,20 @@ async function init({ role }) {
   $('btn-sc-change').addEventListener('click', () => {
     scPicking = true;
     showSkillcorner();
+  });
+  $('sc-name-en').addEventListener('input', (e) => { e.target.dataset.dirty = '1'; });
+  $('btn-sc-name').addEventListener('click', async () => {
+    const teamId = $('team').value;
+    try {
+      const name = await saveNameEnAndRematch(teamId, $('sc-name-en').value);
+      delete $('sc-name-en').dataset.dirty;
+      scPicking = false;
+      scTeamDoc = (await getTeam(teamId).catch(() => null)) || scTeamDoc;
+      setStatus(`英字のチーム名を「${name}」にして、SkillCorner のチームの照合を依頼しました（反映まで 10〜25 分ほど）`);
+      showSkillcorner();
+    } catch (e) {
+      scError(e);
+    }
   });
   $('btn-sc-pick').addEventListener('click', async () => {
     const sel = $('sc-candidates');

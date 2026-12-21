@@ -41,8 +41,14 @@
         <div id="sc-box" class="official" hidden>
           <p id="sc-status" class="status" role="status" aria-live="polite"></p>
           <div id="sc-pick" class="sc-pick" hidden>
-            <select id="sc-candidates" aria-label="SkillCorner のチーム"></select>
-            <button type="button" id="btn-sc-pick" class="link">このチームで確定</button>
+            <div id="sc-pick-list">
+              <select id="sc-candidates" aria-label="SkillCorner のチーム"></select>
+              <button type="button" id="btn-sc-pick" class="link">このチームで確定</button>
+            </div>
+            <div>
+              <input type="text" id="sc-name-en" maxlength="100" autocomplete="off" placeholder="例 Kyoto Sanga FC" aria-label="英字のチーム名（SkillCorner での表記）">
+              <button type="button" id="btn-sc-name" class="link">英字のチーム名で照合し直す</button>
+            </div>
           </div>
           <button type="button" id="btn-sc" class="link">SkillCorner から再取得</button>
           <button type="button" id="btn-sc-change" class="link" hidden>SkillCorner のチームを変更</button>

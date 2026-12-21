@@ -3,7 +3,7 @@ import { startSession } from './session.js';
 import {
   listTeams, listRoster, importBundle, exportTeam, uploadImage, photoDataUrl,
   listMembers, addMember, removeMember, listIngest, requestIngest, registerOfficialTeam,
-  listShapeRequests, requestShapes, chooseSkillcornerTeam,
+  listShapeRequests, requestShapes, chooseSkillcornerTeam, saveNameEnAndRematch,
 } from './store.js';
 import { ID_RE } from '../shared/import.js';
 
@@ -147,6 +147,17 @@ async function loadSkillcorner() {
         chooseSkillcornerTeam(t.id, cand).then(() => done(`${t.name_ja}：${cand ? `「${cand.name}」に決めて` : '自動で照合し直すよう'}取得を依頼しました`), fail);
       });
       actions.append(sel, pick);
+    }
+    // 英字のチーム名（照合に使う）。保存すると、その名前で照合し直す
+    if (!busy) {
+      const row = Object.assign(document.createElement('div'), { className: 'sc-name-row' });
+      const name = Object.assign(document.createElement('input'), { type: 'text', className: 'sc-name-en', value: t.name_en || '', maxLength: 100, placeholder: '英字のチーム名（例 Kyoto Sanga FC）', autocomplete: 'off' });
+      name.setAttribute('aria-label', `${t.name_ja} の英字のチーム名`);
+      const save = Object.assign(document.createElement('button'), { type: 'button', textContent: '英字名で照合', className: 'sc-name-btn' });
+      save.addEventListener('click', () => saveNameEnAndRematch(t.id, name.value)
+        .then((n) => done(`${t.name_ja}：英字のチーム名を「${n}」にして、照合と取得を依頼しました`), fail));
+      row.append(name, save);
+      actions.append(row);
     }
     tr.append(cell(t.name_ja), cell(who), cell(badge), cell(fmt(t.skillcorner_fetched_at)), cell(warningsCell(r)), cell(actions));
     body.appendChild(tr);

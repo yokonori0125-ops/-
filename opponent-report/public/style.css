@@ -62,6 +62,10 @@ button.link { background: none; border: 0; padding: 0; color: #c9d4e3; text-deco
 .badge.error { background: #fdecea; color: #b42318; }
 .badge.pending, .badge.running { background: #e8f0fe; color: #1a4fb5; }
 .official button.link { color: #1a4fb5; }
-.sc-pick { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
-.sc-pick select { flex: 1; min-width: 0; }
+.sc-pick { margin: 4px 0; }
+.sc-pick > div { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
+.sc-pick > div[hidden] { display: none; }
+.sc-pick select, .sc-pick input { flex: 1; min-width: 0; }
+.sc-name-row { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
+.sc-name-row input { flex: 1; min-width: 8em; }
 .official button.link + button.link { margin-left: 10px; }
