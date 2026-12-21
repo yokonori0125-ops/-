@@ -122,7 +122,7 @@ export async function loadReport(teamId, asOf, windowSize, { useEstimates = true
       }
     }
     // SkillCorner の推定：手入力のない局面だけに使う
-    for (const phase of useEstimates ? ['in_possession', 'out_of_possession'] : []) {
+    for (const phase of useEstimates ? ['base', 'in_possession', 'out_of_possession'] : []) {
       const s = auto?.[phase];
       if (sh?.[phase] || !s?.formation) continue;
       shapes.push({ match_id: m.id, phase, formation: s.formation, source: 'auto' });

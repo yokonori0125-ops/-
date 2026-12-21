@@ -1,7 +1,7 @@
 // SkillCorner Open Data（GitHub）を使う検証
 //   node opendata.mjs truth    … 全試合の試合・局面・イベントを .cache/opendata/ に保存し、トラッキング（保存しない）から正解を作る
 //   node opendata.mjs compare  … 正解と各方法を 1 試合を除く交差検証で比べる（README の表を再現）
-//   node opendata.mjs prior    … 全試合の正解から役割ごとの保持時の平均位置を作り、本番用の data/skillcorner-role-prior.json に書く
+//   node opendata.mjs prior    … 全試合の正解から役割ごとの保持時・非保持時の平均位置を作り、本番用の data/skillcorner-role-prior.json・skillcorner-role-prior-base.json に書く
 // 取得したデータはリポジトリに入れない（.cache/ は .gitignore 済み）
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { Readable } from 'node:stream';
@@ -91,18 +91,22 @@ function compare() {
   console.log(`| defensive_structure の最頻値 | ${cv('oop', (c) => { const d = outOfPossessionStructure(c.match, c.events, c.team); return d.dist[0] && { tpl: d.dist[0].shape }; })} |`);
 }
 
-// 本番の取得処理（scripts/ingest-skillcorner.mjs）が使う、役割ごとの保持時の平均位置（重心からの相対、m）
+// 本番の取得処理（scripts/ingest-skillcorner.mjs）が使う、役割ごとの平均位置（重心からの相対、m）
+//   保持時（data/skillcorner-role-prior.json）：保持時の形の推定に使う
+//   非保持時（data/skillcorner-role-prior-base.json）：基本フォーメーション（参考値）の推定に使う
 function writePrior() {
   const cases = loadCases();
-  const prior = buildRolePrior(roleSamples(cases, 'ip'));
-  const roles = Object.fromEntries([...prior].sort((a, b) => a[0].localeCompare(b[0])).map(([r, [n, x, y]]) => [r, [n, +x.toFixed(4), +y.toFixed(4)]]));
-  const out = fileURLToPath(new URL('../../data/skillcorner-role-prior.json', import.meta.url));
   const matches = new Set(cases.map((c) => c.id)).size;
-  writeFileSync(out, JSON.stringify({
-    note: 'SkillCorner Open Data の試合を、トラッキングによる推定（prototypes/skillcorner/shapes.mjs）で正解づけし、役割ごとの保持時の平均位置を集計したもの。値は [件数, x の合計, y の合計]（重心からの相対、m、+x が攻撃方向、+y が左）。node prototypes/skillcorner/opendata.mjs prior で作り直せる',
-    source: 'https://github.com/SkillCorner/opendata', matches, roles,
-  }, null, 1) + '\n');
-  console.log(`${out} に ${Object.keys(roles).length} 役割（${matches} 試合）を書きました`);
+  for (const [ph, file, what] of [['ip', 'skillcorner-role-prior.json', '保持時'], ['oop', 'skillcorner-role-prior-base.json', '非保持時']]) {
+    const prior = buildRolePrior(roleSamples(cases, ph));
+    const roles = Object.fromEntries([...prior].sort((a, b) => a[0].localeCompare(b[0])).map(([r, [n, x, y]]) => [r, [n, +x.toFixed(4), +y.toFixed(4)]]));
+    const out = fileURLToPath(new URL(`../../data/${file}`, import.meta.url));
+    writeFileSync(out, JSON.stringify({
+      note: `SkillCorner Open Data の試合を、トラッキングによる推定（prototypes/skillcorner/shapes.mjs）で正解づけし、役割ごとの${what}の平均位置を集計したもの。値は [件数, x の合計, y の合計]（重心からの相対、m、+x が攻撃方向、+y が左）。node prototypes/skillcorner/opendata.mjs prior で作り直せる`,
+      source: 'https://github.com/SkillCorner/opendata', matches, roles,
+    }, null, 1) + '\n');
+    console.log(`${out} に ${Object.keys(roles).length} 役割（${matches} 試合）を書きました`);
+  }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) { // 直接実行されたときだけ（poc.mjs からの import では動かさない）

@@ -205,7 +205,7 @@ function recentBlock(s, y, label, block) {
     rows.push([
       fmtDate(m.date), m.competition, m.round || '—', { text: venueLabel(m.venue), align: 'center' }, { text: m.opponent, bold: true, wrap: true },
       { text: m.score, align: 'center', bold: true }, { text: m.label, align: 'center', bold: true, color: C.white, fill: resFill[m.code] },
-      { text: m.formation || '—', align: 'center' },
+      { text: m.formation ? `${m.formation}${m.formation_estimated ? '*' : ''}` : '—', align: 'center' },
     ]);
   }
   while (rows.length < 6) rows.push(['', '', '', '', rows.length === block.matches.length + 1 && block.matches.length < 5 ? { text: `（記録のある試合は ${block.matches.length} 試合）`, color: C.faint } : '', '', '', '']);
@@ -219,7 +219,10 @@ function recentSlide(ctx) {
   const blocks = [];
   if (opts.sections.recentAcle) blocks.push(['1.1　ACLE のみ', report.recent.acle]);
   if (opts.sections.recentAll) blocks.push(['1.2　ACLE＋リーグ戦・国内カップ戦', report.recent.all]);
-  blocks.forEach(([label, block], i) => recentBlock(s, 1.45 + i * 2.78, label, block));
+  blocks.forEach(([label, block], i) => recentBlock(s, 1.45 + i * 2.74, label, block));
+  if (blocks.some(([, b]) => b.matches.some((m) => m.formation_estimated))) {
+    s.text(MX, 6.86, CW, 0.2, `* は手入力のない試合に、SkillCorner の先発選手の役割から推定した基本布陣（参考値。精度は低く、分析担当の確認前）。`, { size: 8, color: C.faint, fit: true, min: 6.5, maxLines: 1 });
+  }
   return s;
 }
 
@@ -249,7 +252,7 @@ function managerProfile(ctx) {
     ['年齢', m.age != null ? `${m.age}歳（基準日時点）` : '—'],
     ['国籍', m.nationality || '—'],
     ['就任', m.appointed ? `${fmtJaDate(m.appointed)}` : '—'],
-    ['基本フォーメーション', m.baseFormation ? `${m.baseFormation}${m.baseFormationShare ? `（在任中の記録 ${m.baseFormationShare.total}試合中 ${m.baseFormationShare.count}試合）` : ''}` : '—'],
+    ['基本フォーメーション', m.baseFormation ? `${m.baseFormation}${m.baseFormationShare ? `（在任中の記録 ${m.baseFormationShare.total}試合中 ${m.baseFormationShare.count}試合${m.baseFormationShare.estimated ? `、うち推定 ${m.baseFormationShare.estimated}` : ''}）` : ''}` : '—'],
     ['現役時代のポジション', m.playing_position || '—'],
   ];
   let y = 2.55;
@@ -270,7 +273,7 @@ function managerProfile(ctx) {
   // 右：基本フォーメーション図（縦）
   const rx = x + w + 0.35;
   const rw = SLIDE_W - MX - rx;
-  s.text(rx, 1.45, rw, 0.3, '基本フォーメーション', { size: 10, bold: true, color: th.accentText });
+  s.text(rx, 1.45, rw, 0.3, `基本フォーメーション${m.baseFormationShare?.estimated ? '（推定を含む）' : ''}`, { size: 10, bold: true, color: th.accentText, fit: true, min: 7, maxLines: 1 });
   s.text(rx, 1.72, rw, 0.42, m.baseFormation || '記録なし', { size: 20, bold: true });
   const vh = 3.25;
   const vy = 2.2;
@@ -360,7 +363,7 @@ function systemSummary(ctx) {
   // 基本フォーメーションの記録がなく、保持時の形（推定を含む）があれば、それを代わりに示す
   const useIp = !sys.base.formation && Boolean(sys.inPossession.formation);
   const base = useIp ? sys.inPossession : sys.base;
-  const kindLabel = useIp ? `最も多い保持時の形${base.estimated ? '（SkillCorner の推定を含む）' : ''}` : '最も多く使われた基本フォーメーション';
+  const kindLabel = useIp ? `最も多い保持時の形${base.estimated ? '（SkillCorner の推定を含む）' : ''}` : `最も多く使われた基本フォーメーション${base.estimated ? `（うち推定 ${base.estimated}試合）` : ''}`;
   const lw = 6.0;
   const ph = (lw * 68) / 105;
   // 左上：最多フォーメーション
@@ -368,6 +371,7 @@ function systemSummary(ctx) {
   s.text(MX + 2.2, 1.4, lw - 2.2, 0.55, base.formation ? `${kindLabel}\n直近${sys.window.used}試合中 ${base.count}試合（${pct(base.count / Math.max(1, sys.window.used))}）` : '形の記録がありません', { size: 10, color: C.sub, valign: 'middle', fit: true, min: 7, maxLines: 2 });
   const P = pitchH(MX, 2.02, lw, ph, s);
   if (base.formation) playersOnPitch(s, P, base.slots);
+  if (base.estimated) s.text(MX + 0.12, 2.02 + 0.06, 2.6, 0.22, `推定を含む（${base.estimated}試合）`, { size: 8, bold: true, color: C.pitchLine });
   // 使用率の帯
   const by = 2.02 + ph + 0.14;
   if (base.dist.length) {
@@ -425,8 +429,8 @@ function systemSummary(ctx) {
 function windowNote(report) {
   const w = report.system.window;
   const sys = report.system;
-  const est = sys.inPossession.estimated || sys.outOfPossession.estimated
-    ? '「推定」は手入力のない試合に SkillCorner のデータから算出した参考値（保持時：選手の役割とイベント位置、非保持時：守備ブロックの判定）。'
+  const est = sys.base.estimated || sys.inPossession.estimated || sys.outOfPossession.estimated
+    ? `「推定」は手入力のない試合に SkillCorner のデータから算出した参考値（${sys.base.estimated ? '基本：先発選手の役割。精度は低い。' : ''}保持時：選手の役割とイベント位置、非保持時：守備ブロックの判定）。`
     : '';
   return w.used
     ? `集計対象：直近${w.used}試合（${fmtDate(w.from, false)}〜${fmtDate(w.to, false)}、全公式戦）。選手は各ポジションで最も多く起用された選手。${est}`

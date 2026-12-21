@@ -160,11 +160,12 @@
 | 項目 | 内容 |
 | --- | --- |
 | source, method_version, sc_match_id, computed_at | `skillcorner`、方法の版（変えると処理係が計算し直す）、SkillCorner の試合 ID、計算した日時 |
+| base.formation / positions / players | 基本フォーメーション（参考値）。先発の役割から推定（`method: 'roles'`）。枠・選手の持ち方は保持時と同じ。`runner_up` / `margin` は次点の型と差 |
 | in_possession.formation / positions | 保持時の形と、枠 → 人物 ID（名簿と対応した選手だけ） |
 | in_possession.players | 枠 → SkillCorner の選手（`id`、表記名 `name`、背番号 `number`）。対応しない選手は図にこの表記名を出す |
 | in_possession.runner_up / margin / events / min_events | 次点の型、次点との差（当てはめの値）、使ったイベント数、1 人あたりの最少イベント数 |
 | out_of_possession.formation / moments / dist | 最も多い守備ブロック、数えた瞬間の数、分布の上位 8 つ（`[{ shape, count }]`） |
-| in_possession_reason / out_of_possession_reason | 推定できなかった理由 |
+| base_reason / in_possession_reason / out_of_possession_reason | 推定できなかった理由 |
 
 試合の `sc_match_id` は SkillCorner の試合 ID です（推定を足した手入力の試合にも付きます）。SkillCorner から作った試合は ID が `sc-<試合 ID>`、大会は `sc-<大会 ID>`、`auto.created` が true です。書き出し（管理画面）では `shapes_auto`・`sc_match_id` は出力しません。
 

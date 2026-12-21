@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseCsv, rolePriorFromJson, inPossessionShape, outOfPossessionStructure, classify, TEMPLATES } from '../src/skillcorner/estimate.mjs';
+import { parseCsv, rolePriorFromJson, inPossessionShape, outOfPossessionStructure, baseShape, classify, TEMPLATES } from '../src/skillcorner/estimate.mjs';
 import { competitionFor, matchView, linkMatch, playerMatcher, assignSlots, estimateMatch, matchWrite } from '../src/skillcorner/plan.mjs';
 import { createClient } from '../src/skillcorner/api.mjs';
 import { buildReport } from '../src/shared/report.js';
@@ -12,6 +12,7 @@ import { buildSlides } from '../src/client/slides.js';
 import { makeMatch, makeEvents, startMockApi, TEAM, USER, PASS } from './fixtures/skillcorner-api.mjs';
 
 const prior = rolePriorFromJson(JSON.parse(readFileSync(new URL('../data/skillcorner-role-prior.json', import.meta.url), 'utf8')));
+const basePrior = rolePriorFromJson(JSON.parse(readFileSync(new URL('../data/skillcorner-role-prior-base.json', import.meta.url), 'utf8')));
 const m1 = makeMatch({ id: 1, date: '2026-11-01', opp: 901, oppName: 'Opp A', home: true, gf: 2, ga: 1 });
 
 test('役割の平均位置：本番用の値がそろっている（Open Data 20 試合から作成）', () => {
@@ -50,6 +51,20 @@ test('非保持時：守備ブロックの分布（組織だった守備・ブ�
   const r = outOfPossessionStructure(m1, parseCsv(makeEvents(m1)), TEAM);
   assert.equal(r.moments, 48);
   assert.deepEqual(r.dist.map((d) => [d.shape, d.count]), [['4-4-2', 30], ['5-4-1', 12], ['4-1-4-1', 6]]);
+});
+
+test('基本フォーメーション（参考値）：先発の役割を非保持時の平均位置に置いて型に当てはめる', () => {
+  for (const r of ['LB', 'LCB', 'RCB', 'RB', 'LDM', 'RDM', 'LM', 'RM', 'LW', 'RW', 'CF', 'AM']) assert.ok(basePrior.get(r)?.[0] >= 5, r);
+  // 相手：LB・LCB・RCB・RB／LM・LDM・RDM・RM／CF・CF
+  assert.equal(baseShape(m1, 901, basePrior).shape, '4-4-2');
+  const r = baseShape(m1, TEAM, basePrior);
+  assert.equal(r.ok, true);
+  assert.equal(r.shape.split('-')[0], '4');
+  assert.deepEqual(r.lines[0].map((p) => p[0]), [90003, 90001, 90002, 90006], 'LB → LCB → RCB → RB（左から右）');
+  // 役割が欠けていれば推定しない
+  const broken = structuredClone(m1);
+  broken.players.find((p) => p.team_id === TEAM && p.player_role.acronym === 'CF').player_role = null;
+  assert.equal(baseShape(broken, TEAM, basePrior).ok, false);
 });
 
 test('大会の区分：ACLE・ACL2・カップ・リーグ', () => {
@@ -118,6 +133,20 @@ test('1 試合の推定：対応した選手は人物 ID、しなかった選手
   const few = estimateMatch({ match: m1, events: parseCsv(makeEvents(m1, { structures: { 442: 5 } })), scTeamId: TEAM, prior, mapPerson: () => null });
   assert.equal(few.shapes_auto.out_of_possession, null);
   assert.match(few.notes.join(), /非保持時を推定できませんでした/);
+  // 非保持時の役割の平均位置を渡さなければ、基本フォーメーションは推定しない
+  assert.equal(a.base, null);
+});
+
+test('1 試合の推定：基本フォーメーション（参考値）を枠に割り当てて入れる', () => {
+  const events = parseCsv(makeEvents(m1));
+  const { shapes_auto: a } = estimateMatch({ match: m1, events, scTeamId: TEAM, prior, basePrior, mapPerson: (sp) => (sp.number === 2 ? 'person-two' : null) });
+  assert.equal(a.method_version, 2);
+  assert.equal(a.base.method, 'roles');
+  assert.equal(normalizeFormation(a.base.formation), a.base.formation);
+  assert.equal(a.base.players.GK.number, 1);
+  assert.equal(Object.keys(a.base.players).length, 11);
+  assert.equal(a.base.positions.LCB, 'person-two', 'LCB（背番号 2）は名簿の人物');
+  assert.equal(a.in_possession.formation, '2-4-4', '保持時は従来どおり');
 });
 
 test('試合の書き込み：新規は日付などを含めて作る。手入力の試合は shapes_auto と対応だけを足す', () => {
@@ -210,6 +239,34 @@ test('スライド：基本フォーメーションがなければ保持時の�
   assert.match(text('phases'), /最終ライン 4人 80%、5人 20%/);
   assert.match(text('phases'), /SkillCorner のデータから算出した参考値/);
   assert.ok(text('phases').includes('K. Goalie'));
+});
+
+test('レポート・スライド：基本フォーメーションの推定は「推定」「*」と明記し、手入力を優先する', () => {
+  const input = reportInput({ withManual: false });
+  input.matches.forEach((m) => { m.competition_category = 'acle'; m.competition_short = 'ACLE'; });
+  // m1：手入力の基本 4-4-2、m2・m3：推定の基本 4-2-3-1
+  input.shapes.push({ match_id: 'm1', phase: 'base', formation: '4-4-2', source: 'manual' });
+  for (const id of ['m2', 'm3']) input.shapes.push({ match_id: id, phase: 'base', formation: '4-2-3-1', source: 'auto' });
+  input.memberships = [{ team_id: 't', person_id: 'mgr', role: 'manager', start_date: '2026-01-01' }];
+  input.people.push({ id: 'mgr', name_ja: '監督' });
+  const r = buildReport(input);
+  const rows = Object.fromEntries(r.recent.all.matches.map((m) => [m.id, m]));
+  assert.equal(rows.m1.formation_estimated, false);
+  assert.equal(rows.m2.formation_estimated, true);
+  assert.equal(r.system.base.formation, '4-2-3-1');
+  assert.equal(r.system.base.estimated, 2);
+  assert.deepEqual(r.manager.baseFormationShare, { count: 2, total: 3, estimated: 2 });
+  const opts = { sections: { recentAcle: true, recentAll: true, manager: true, system: true }, notes: {}, classification: '社内限り' };
+  const images = { circle: () => null, cover: () => null, contain: () => null };
+  const slides = buildSlides(r, opts, { measure: (t, size) => (t.length * size) / 72, images });
+  const text = (k) => slides.find((s) => s.kind === k).els.filter((e) => e.type === 'text').map((e) => e.text).join('\n');
+  const cells = slides.find((s) => s.kind === 'recent').els.filter((e) => e.type === 'table').flatMap((e) => e.rows.flat()).map((c) => (typeof c === 'string' ? c : c?.text));
+  assert.ok(cells.includes('4-2-3-1*') && cells.includes('4-4-2'), '推定の試合だけ * を付ける');
+  assert.match(text('recent'), /先発選手の役割から推定した基本布陣（参考値/);
+  assert.match(text('manager'), /3試合中 2試合、うち推定 2/);
+  assert.match(text('manager'), /基本フォーメーション（推定を含む）/);
+  assert.match(text('system'), /最も多く使われた基本フォーメーション（うち推定 2試合）/);
+  assert.match(text('system'), /基本：先発選手の役割。精度は低い。/);
 });
 
 test('API クライアント：Basic 認証を付け、ページをたどり、誤りは状態コード付きで返す', async () => {

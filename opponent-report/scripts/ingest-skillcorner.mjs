@@ -117,7 +117,8 @@ async function check() {
 async function processPending() {
   const snap = await db.collection('shapeRequests').where('status', '==', 'pending').limit(limitN).get();
   if (snap.empty) { log('処理待ちの依頼はありません'); return; }
-  const prior = rolePriorFromJson(JSON.parse(readFileSync(fileURLToPath(new URL('../data/skillcorner-role-prior.json', import.meta.url)), 'utf8')));
+  const loadPrior = (f) => rolePriorFromJson(JSON.parse(readFileSync(fileURLToPath(new URL(`../data/${f}`, import.meta.url)), 'utf8')));
+  const prior = { ip: loadPrior('skillcorner-role-prior.json'), base: loadPrior('skillcorner-role-prior-base.json') };
   for (const d of snap.docs) {
     const claimed = await db.runTransaction(async (tx) => {
       const cur = await tx.get(d.ref);
@@ -223,7 +224,7 @@ async function ingestTeam(teamId, prior) {
     const linked = linkMatch(existing, view, scId);
     let est = null;
     if (events) {
-      est = estimateMatch({ match, events, scTeamId, prior, mapPerson: playerMatcher(roster, people, view.date) });
+      est = estimateMatch({ match, events, scTeamId, prior: prior.ip, basePrior: prior.base, mapPerson: playerMatcher(roster, people, view.date) });
       est.shapes_auto.computed_at = FieldValue.serverTimestamp();
       for (const n of est.notes) warnings.push(`${view.date} ${view.opponent}：${n}`);
     }

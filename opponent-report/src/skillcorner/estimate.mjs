@@ -5,7 +5,7 @@
 // 方法の検証は prototypes/skillcorner/README.md（node opendata.mjs compare で再現できる）。
 // 外部と通信しない純粋な処理なので、取得処理（scripts/ingest-skillcorner.mjs）・試作・テストで共用する。
 
-export const METHOD_VERSION = 1; // 方法を変えたら上げる（取得処理が計算し直す）
+export const METHOD_VERSION = 2; // 方法を変えたら上げる（取得処理が計算し直す）。2：基本フォーメーション（参考値）を追加
 export const ALPHA = 0.8;
 export const IP_OK = new Set(['build_up', 'create', 'finish']);
 export const OOP_OK = new Set(['high_block', 'medium_block', 'low_block']);
@@ -118,6 +118,20 @@ export function inPossessionShape(match, events, team, prior, { alpha = ALPHA } 
   const em = new Map(ev.pts.map(([i, x, y]) => [i, [x * k, y]]));
   const r = classify(rp.map(([i, x, y]) => [i, (1 - alpha) * x + alpha * em.get(i)[0], (1 - alpha) * y + alpha * em.get(i)[1]]));
   return { ok: true, shape: r.tpl, cost: r.cost, runnerUp: r.ranking[1], lines: r.lines, events: ev.counts.reduce((s, n) => s + n, 0), minPerPlayer: Math.min(...ev.counts), substituted: [...substituted] };
+}
+
+/**
+ * 基本フォーメーション（参考値）：先発 10 人を、役割ごとの非保持時の平均位置（Open Data の正解から作った prior）に置き、型に当てはめる。
+ * イベントは使わない。Open Data 20 試合の検証では、型の一致 17/40 で「いつも最頻の型」（19/40）を下回る。資料では参考値として扱う
+ * @returns {{ok:true, shape:string, cost:number, runnerUp:{tpl:string,cost:number}, lines:number[][][], substituted:string[]}|{ok:false, reason:string}}
+ */
+export function baseShape(match, team, prior) {
+  const substituted = new Set();
+  if (starters(match, team).length !== 10) return { ok: false, reason: '先発の GK 以外が 10 人ではない（役割の情報が欠けている）' };
+  const rp = rolePositions(match, team, prior, substituted);
+  if (!rp) return { ok: false, reason: '学習データにない役割がある' };
+  const r = classify(rp);
+  return { ok: true, shape: r.tpl, cost: r.cost, runnerUp: r.ranking[1], lines: r.lines, substituted: [...substituted] };
 }
 
 /**

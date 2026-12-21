@@ -233,13 +233,14 @@ let count;
   await page.selectOption('#team', 'testclub');
   await page.waitForFunction(() => document.querySelector('#official-status').textContent.includes('取得を待っています'));
   assert.equal(await page.isVisible('#btn-official'), false);
-  // SkillCorner の推定：試合と形が入り、③に推定として出る（基本フォーメーションの記録がないので、サマリーは保持時の形）
+  // SkillCorner の推定：試合と形が入り、③に推定として出る（基本フォーメーションも先発の役割からの参考値で入る）
   await page.waitForFunction(() => document.querySelector('#sc-status').textContent.includes('SkillCorner の推定：Test Club FC（チーム名から自動で照合）'));
   assert.equal(await page.isVisible('#btn-sc'), false);
-  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('形の推定（SkillCorner）保持 3・非保持 3 試合'));
+  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('形の推定（SkillCorner）基本 3・保持 3・非保持 3 試合'));
   await page.waitForTimeout(500);
   const preview = await page.textContent('#preview');
-  assert.ok(preview.includes('最も多い保持時の形（SkillCorner の推定を含む）'), 'サマリーに推定の保持時の形');
+  assert.ok(preview.includes('最も多く使われた基本フォーメーション（うち推定 3試合）'), 'サマリーに推定の基本フォーメーション');
+  assert.ok(preview.includes('先発選手の役割から推定した基本布陣（参考値'), '①の基本布陣に推定の脚注');
   assert.ok(preview.includes('うち推定 3'), '保持時・非保持時に推定の試合数');
   assert.ok(preview.includes('守備ブロックの内訳（3試合'), '非保持時の守備ブロックの内訳');
   await page.locator('.slide-frame').last().screenshot({ path: `${outDir}/preview-skillcorner-phases.png` });

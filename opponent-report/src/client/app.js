@@ -251,8 +251,8 @@ async function loadReport() {
       $('note-personality').value = r.manager?.personality || '';
       for (const k of NOTE_KEYS.slice(1)) $(`note-${k}`).value = r.notes[k] || '';
     }
-    const est = r.system.inPossession.estimated || r.system.outOfPossession.estimated
-      ? `、形の推定（SkillCorner）保持 ${r.system.inPossession.estimated}・非保持 ${r.system.outOfPossession.estimated} 試合` : '';
+    const est = r.system.base.estimated || r.system.inPossession.estimated || r.system.outOfPossession.estimated
+      ? `、形の推定（SkillCorner）基本 ${r.system.base.estimated}・保持 ${r.system.inPossession.estimated}・非保持 ${r.system.outOfPossession.estimated} 試合` : '';
     setStatus(`${r.team.name}：直近の公式戦 ${r.recent.all.summary.played} 試合、監督 ${r.manager ? r.manager.name : '未登録'}${est}`);
     await renderPreview();
   } catch (e) {

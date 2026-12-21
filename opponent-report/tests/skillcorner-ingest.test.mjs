@@ -87,7 +87,8 @@ test('依頼を処理して、試合を作り、手入力の試合には推定�
   assert.equal(created.shapes_auto.in_possession.formation, '2-4-4');
   assert.equal(created.shapes_auto.in_possession.positions.LCB, 'sc-club-kim', '名簿の選手に対応');
   assert.equal(created.shapes_auto.out_of_possession.formation, '4-4-2');
-  assert.equal(created.shapes_auto.method_version, 1);
+  assert.equal(created.shapes_auto.method_version, 2);
+  assert.ok(created.shapes_auto.base?.formation, '基本フォーメーション（参考値）も入る');
   assert.ok(created.shapes_auto.computed_at);
   const comp = (await db.doc('competitions/sc-88').get()).data();
   assert.equal(comp.category, 'league');
