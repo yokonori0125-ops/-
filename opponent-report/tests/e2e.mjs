@@ -6,8 +6,11 @@ import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import JSZip from 'jszip';
 import { PDFDocument } from 'pdf-lib';
+import { makeMatch, startMockApi, TEAM as SC_TEAM, USER as SC_USER, PASS as SC_PASS } from './fixtures/skillcorner-api.mjs';
 
 // playwright はプロジェクトの依存に含めない（環境に入っているものを使う）
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -111,7 +114,29 @@ async function signIn(page, url, email) {
   await page.waitForFunction(() => /取得を依頼しました|できません|失敗/.test(document.querySelector('#official-status').textContent));
   assert.match(await page.textContent('#official-status'), /テストクラブ を登録し、取得を依頼しました/);
   await page.waitForFunction(() => document.querySelector('#official-list').textContent.includes('処理待ち'));
+  // SkillCorner：チームに SkillCorner のチーム ID を登録すると、推定の依頼ができる
+  await page.waitForFunction(() => [...document.querySelectorAll('#sc-team option')].some((o) => o.value === 'testclub'));
+  await page.selectOption('#sc-team', 'testclub');
+  await page.fill('#sc-id', String(SC_TEAM));
+  await page.click('#btn-sc-register');
+  await page.waitForFunction(() => /依頼しました|できません|失敗/.test(document.querySelector('#sc-status').textContent));
+  assert.match(await page.textContent('#sc-status'), /登録し、取得を依頼しました/);
+  await page.waitForFunction(() => document.querySelector('#sc-list').textContent.includes('処理待ち'));
   await page.context().close();
+}
+
+// SkillCorner の取得処理（GitHub Actions の代わりにここで 1 回実行。API は模擬）
+{
+  const comp = { id: 5001, name: 'AFC - Champions League - 2025/2026', competition: { id: 77, area: 'AFC', name: 'Champions League' }, season: { id: 1, name: '2025/2026' } };
+  const api = await startMockApi({ matches: [1, 2, 3].map((i) => makeMatch({ id: 700 + i, date: `2026-11-0${i}`, opp: 900 + i, oppName: `Opp ${i}`, home: i % 2 === 1, gf: i, ga: 1, comp })) });
+  try {
+    const { stdout } = await promisify(execFile)(process.execPath, [resolve(root, 'scripts/ingest-skillcorner.mjs'), '--project', 'demo-opponent-report', '--process'], {
+      cwd: root, encoding: 'utf8', env: { ...process.env, SKILLCORNER_API_BASE: api.base, SKILLCORNER_USERNAME: SC_USER, SKILLCORNER_PASSWORD: SC_PASS },
+    });
+    assert.match(stdout, /done: 3 試合を取り込みました/, stdout);
+  } finally {
+    api.server.close();
+  }
 }
 
 // オーナー以外の管理者も一括投入できる（ルールの get() 回数の上限に当たらない）
@@ -170,6 +195,21 @@ let count;
   await page.selectOption('#team', 'testclub');
   await page.waitForFunction(() => document.querySelector('#official-status').textContent.includes('取得を待っています'));
   assert.equal(await page.isVisible('#btn-official'), false);
+  // SkillCorner の推定：試合と形が入り、③に推定として出る（基本フォーメーションの記録がないので、サマリーは保持時の形）
+  await page.waitForFunction(() => document.querySelector('#sc-status').textContent.includes('SkillCorner の推定'));
+  assert.equal(await page.isVisible('#btn-sc'), false);
+  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('形の推定（SkillCorner）保持 3・非保持 3 試合'));
+  await page.waitForTimeout(500);
+  const preview = await page.textContent('#preview');
+  assert.ok(preview.includes('最も多い保持時の形（SkillCorner の推定を含む）'), 'サマリーに推定の保持時の形');
+  assert.ok(preview.includes('うち推定 3'), '保持時・非保持時に推定の試合数');
+  assert.ok(preview.includes('守備ブロックの内訳（3試合'), '非保持時の守備ブロックの内訳');
+  await page.locator('.slide-frame').last().screenshot({ path: `${outDir}/preview-skillcorner-phases.png` });
+  // 推定を使わない設定にすると、形の記録がない状態になる
+  await page.uncheck('#useEstimates');
+  await page.waitForFunction(() => !document.querySelector('#status').textContent.includes('形の推定'));
+  await page.waitForTimeout(500);
+  assert.ok(!(await page.textContent('#preview')).includes('うち推定'));
 
   await page.goto(`${BASE}admin.html`);
   await page.waitForFunction(() => document.querySelector('#gate-msg')?.textContent.includes('管理者だけ'));

@@ -10,7 +10,7 @@
     "demo:images": "python3 scripts/gen-demo-images.py",
     "emulators": "firebase emulators:start --only auth,firestore,hosting --project demo-opponent-report",
     "seed:emulator": "FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 node scripts/seed-firestore.mjs --project demo-opponent-report data/demo.json --images data/demo-images",
-    "test": "node --test tests/unit.test.mjs",
+    "test": "node --test tests/unit.test.mjs tests/skillcorner.test.mjs",
     "test:all": "npm test && npm run build:emulator && firebase emulators:exec --only auth,firestore,hosting --project demo-opponent-report \"node tests/run-e2e.mjs\""
   },
   "devDependencies": {

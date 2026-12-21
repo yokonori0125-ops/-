@@ -46,6 +46,7 @@
 | （画像） | `photos/{key}` | `{ mime, data（base64）, subject, updated_at }` |
 | （利用者） | `members/{メールアドレス（小文字）}` | `{ role: 'admin' / 'viewer', addedAt, addedBy }` |
 | （公式サイトからの取得依頼） | `ingestRequests/{team_id}` | 下記「自動取得の記録」 |
+| （SkillCorner からの推定の依頼） | `shapeRequests/{team_id}` | `ingestRequests` と同じ形（`force` はない）。summary に試合数・推定できた数・対応しなかった選手の延べ人数 |
 
 - 取り込みは、JSON に書いた項目だけを更新します（他の項目は残る）。`shapes`・`substitutions`・`coaching_career` は書いた場合は丸ごと置き換え。
 - 削除は Firebase コンソールで行います（取り込みでは削除しない）。
@@ -63,6 +64,8 @@
 | logo_key |  | ロゴの画像キー（管理画面で登録すると自動設定） | `t_sample-united_m1x2y3` |
 | official_url |  | 公式サイトの URL（登録すると自動取得の対象になる） | `https://www.example-fc.jp/` |
 | official_fetched_at / official_status |  | 最後に自動取得した日時と結果（処理係が書く。JSON では入れない） | — |
+| skillcorner_team_id |  | SkillCorner のチーム ID（正の整数。登録すると形の推定の対象になる） | `2158` |
+| skillcorner_fetched_at / skillcorner_status |  | 最後に SkillCorner から取得した日時と結果（処理係が書く。JSON では入れない） | — |
 
 #### 自動取得の記録（teams・people・roster の各文書に付く `auto`）
 
@@ -147,6 +150,21 @@
 - `positions`：枠コード → 人物 ID。枠コードはフォーメーションから自動で決まります（例 `4-2-3-1` は `GK, LB, LCB, RCB, RB, LDM, RDM, LAM, AM, RAM, CF`、`3-2-5` は `GK, LCB, CB, RCB, LCM, RCM, LW, LIH, CF, RIH, RW`）。存在しない枠は取り込み時にエラーになります。
 - 配置を入れなくても形だけで集計できます（図に選手名が出ないだけ）。
 
+### shapes_auto（SkillCorner からの推定。処理係が書く。JSON では入れない）
+
+試合の `shapes_auto` に入ります。レポートは局面ごとに `shapes`（手入力）を優先し、ない局面だけこれを使います。
+
+| 項目 | 内容 |
+| --- | --- |
+| source, method_version, sc_match_id, computed_at | `skillcorner`、方法の版（変えると処理係が計算し直す）、SkillCorner の試合 ID、計算した日時 |
+| in_possession.formation / positions | 保持時の形と、枠 → 人物 ID（名簿と対応した選手だけ） |
+| in_possession.players | 枠 → SkillCorner の選手（`id`、表記名 `name`、背番号 `number`）。対応しない選手は図にこの表記名を出す |
+| in_possession.runner_up / margin / events / min_events | 次点の型、次点との差（当てはめの値）、使ったイベント数、1 人あたりの最少イベント数 |
+| out_of_possession.formation / moments / dist | 最も多い守備ブロック、数えた瞬間の数、分布の上位 8 つ（`[{ shape, count }]`） |
+| in_possession_reason / out_of_possession_reason | 推定できなかった理由 |
+
+試合の `sc_match_id` は SkillCorner の試合 ID です（推定を足した手入力の試合にも付きます）。SkillCorner から作った試合は ID が `sc-<試合 ID>`、大会は `sc-<大会 ID>`、`auto.created` が true です。書き出し（管理画面）では `shapes_auto`・`sc_match_id` は出力しません。
+
 ### substitutions（交代）
 
 試合の `substitutions` に、交代の順に入れます。
@@ -197,7 +215,8 @@
 | 監督の基本フォーメーション | 在任中（`manager_id` が一致、なければ就任日以降）の試合で最も多い基本フォーメーション |
 | 通算成績 | `manager_season_records` の合計。勝率＝勝÷試合 |
 | 集計対象（③） | 基準日以前の直近 N 試合（全公式戦、N は画面で指定。既定 10） |
-| 最多フォーメーション | 局面ごとに、集計対象の試合で最も多い形。同数なら表記順 |
+| 最多フォーメーション | 局面ごとに、集計対象の試合で最も多い形。同数なら表記順。保持時・非保持時は、手入力がない試合に SkillCorner の推定を使う（画面で切り替え可）。推定を使った試合数を「うち推定 N」と示す |
+| 守備ブロックの内訳（3-3） | 推定を使った試合の `shapes_auto.out_of_possession.dist` を合計した分布（上位 6 つ）と、最終ラインの人数（型の先頭の数）ごとの割合 |
 | 図の選手 | 最多の形を使った試合だけで、枠ごとに最も多く入った選手 |
 | システム（組み合わせ） | 「基本 → 保持 → 非保持」の 3 つがそろった試合での、組み合わせの出現回数 |
 | 交代の組み合わせ | OUT→IN の組の回数（多い順、同数なら平均時間が早い順）と平均時間。あわせて 1 試合平均の交代人数、最初の交代の平均時間、ポジション別（OUT は基本配置の枠、IN は登録ポジション） |
@@ -208,6 +227,7 @@
 | --- | --- | --- |
 | 試合結果・交代 | 大会・リーグの公式記録 | 試合後 |
 | 形・配置（基本・保持・非保持） | 分析担当が試合映像から判定 | 試合後（対戦が決まったら直近 N 試合ぶん） |
+| 保持時・非保持時の形の推定（参考値） | SkillCorner API（自動） | 毎晩と依頼時 |
 | 監督・コーチ・選手 | クラブ公式発表、公式記録 | シーズン前、登録・就任の変更時 |
 | 監督のシーズン成績・キャリア | 公式記録、クラブ発表 | 就任時、シーズン終了時 |
 | 性格・所見の文章 | 分析担当・スカウト | 随時（出力時に画面で調整） |

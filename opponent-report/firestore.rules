@@ -66,6 +66,23 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // SkillCorner からの形の推定の依頼（文書 ID はチーム ID）。状態の更新は取得処理（サービスアカウント）だけが行う
+    // - メンバーは「処理待ち」の依頼だけを書ける。同じチームへの依頼は 10 分に 1 回まで（取得中・処理待ちの間は不可。管理者は終わればすぐ可）
+    match /shapeRequests/{teamId} {
+      allow read: if isMember();
+      allow create, update: if isMember()
+        && request.resource.data.keys().hasOnly(['team_id', 'status', 'requested_by', 'requested_at'])
+        && request.resource.data.team_id == teamId
+        && request.resource.data.status == 'pending'
+        && request.resource.data.requested_by == email()
+        && request.resource.data.requested_at == request.time
+        && exists(/databases/$(database)/documents/teams/$(teamId))
+        && (resource == null
+          || (!(resource.data.status in ['pending', 'running'])
+            && (request.time > resource.data.requested_at + duration.value(10, 'm') || isAdmin())));
+      allow delete: if isAdmin();
+    }
+
     // 顔写真・ロゴ（base64。1 件 900KB 未満）
     match /photos/{key} {
       allow read: if isMember();

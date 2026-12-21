@@ -1,32 +1,12 @@
-// 試作 shapes.py を Node.js に移植したもの。方法は同じ：
+// 試作 shapes.py を Node.js に移植したもの（型の当てはめ classify は本番の src/skillcorner/estimate.mjs と共用）。方法は同じ：
 // 1. 局面データから保持時（build_up・create・finish）と非保持時（high・medium・low_block）の区間を取る
 // 2. その区間で GK を除く 10 人がそろうフレームだけを使い、攻撃方向をそろえて重心からの相対位置を平均する
 // 3. 後ろから詰めて型に当てはめ、「ライン内の前後方向のばらつき＋ライン数 × 4.0」が最小の型を選ぶ
 
-export const IP_OK = new Set(['build_up', 'create', 'finish']);
-export const OOP_OK = new Set(['high_block', 'medium_block', 'low_block']);
-export const TEMPLATES = ['4-4-2', '4-2-3-1', '4-3-3', '4-1-4-1', '4-4-1-1', '4-3-1-2', '4-1-2-3', '3-4-3', '3-5-2', '3-4-2-1', '3-2-5', '3-1-6', '2-3-5', '2-4-4', '5-3-2', '5-4-1', '4-2-4', '3-3-4', '2-5-3', '4-1-5'];
-export const LINE_PENALTY = 4.0;
-export const ROLE_ORDER = { CB: 1, LCB: 1, RCB: 1, LB: 1, RB: 1, LWB: 2, RWB: 2, DM: 3, LDM: 3, RDM: 3, CM: 4, LCM: 4, RCM: 4, LM: 4, RM: 4, AM: 5, LAM: 5, RAM: 5, LW: 6, RW: 6, CF: 7, LCF: 7, RCF: 7, LF: 7, RF: 7 };
+import { IP_OK, OOP_OK, classify, parseCsv } from '../../src/skillcorner/estimate.mjs';
 
-// RFC 4180 の CSV（引用符・改行入り値に対応）を、見出し行をキーにしたオブジェクトの配列にする
-export function parseCsv(text) {
-  const rows = []; let row = []; let v = ''; let q = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (q) {
-      if (c === '"') { if (text[i + 1] === '"') { v += '"'; i++; } else q = false; } else v += c;
-    } else if (c === '"') q = true;
-    else if (c === ',') { row.push(v); v = ''; }
-    else if (c === '\n' || c === '\r') {
-      if (c === '\r' && text[i + 1] === '\n') i++;
-      row.push(v); v = ''; rows.push(row); row = [];
-    } else v += c;
-  }
-  if (v !== '' || row.length) { row.push(v); rows.push(row); }
-  const [head, ...body] = rows.filter((r) => r.length > 1 || r[0] !== '');
-  return body.map((r) => Object.fromEntries(head.map((h, i) => [h, r[i]])));
-}
+export { IP_OK, OOP_OK, TEMPLATES, LINE_PENALTY, classify, parseCsv } from '../../src/skillcorner/estimate.mjs';
+export const ROLE_ORDER = { CB: 1, LCB: 1, RCB: 1, LB: 1, RB: 1, LWB: 2, RWB: 2, DM: 3, LDM: 3, RDM: 3, CM: 4, LCM: 4, RCM: 4, LM: 4, RM: 4, AM: 5, LAM: 5, RAM: 5, LW: 6, RW: 6, CF: 7, LCF: 7, RCF: 7, LF: 7, RF: 7 };
 
 const roleOf = (p) => p.player_role?.acronym;
 const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
@@ -114,25 +94,6 @@ export function createShapeEstimator(match, phaseRows) {
     return out;
   }
   return { home, away, addFrame, result };
-}
-
-// avg: [[pid, x, y]] 10 人。後ろから詰めて、各ラインの x のばらつきが最小の型を選ぶ
-export function classify(avg) {
-  const pts = [...avg].sort((p, q) => p[1] - q[1]);
-  let best = null; const all = [];
-  for (const tpl of TEMPLATES) {
-    const sizes = tpl.split('-').map(Number); let i = 0, cost = 0; const lines = [];
-    for (const n of sizes) {
-      const ln = pts.slice(i, i + n); i += n;
-      const mx = mean(ln.map((p) => p[1])); cost += ln.reduce((s, p) => s + (p[1] - mx) ** 2, 0);
-      lines.push([...ln].sort((p, q) => q[2] - p[2])); // 左（+y）から右へ
-    }
-    cost += LINE_PENALTY * sizes.length; // ラインを細かく分けすぎないための罰則
-    all.push({ tpl, cost });
-    if (best === null || cost < best.cost) best = { cost, tpl, lines };
-  }
-  all.sort((a, b) => a.cost - b.cost);
-  return { ...best, ranking: all.map((r) => ({ tpl: r.tpl, cost: +r.cost.toFixed(2) })) };
 }
 
 // JSONL を 1 行ずつ渡す（文字列のチャンクの async iterable から）

@@ -55,6 +55,7 @@ Match Lens とは別の Firebase プロジェクトを使います（同じプ�
    | `OPPONENT_FIREBASE_PROJECT_ID` | プロジェクト ID（コンソールの「プロジェクトの設定」に表示） |
    | `OPPONENT_ADMIN_EMAIL` | オーナーの Google アカウント（省略すると Match Lens 用の `ALLOWED_EMAIL` を使う） |
    | `GEMINI_API_KEY` | 公式サイトからの自動取得で使う Gemini API のキー（無料枠。自動取得を使うときだけ。下記「公式サイトからの自動取得」） |
+   | `SKILLCORNER_USERNAME` / `SKILLCORNER_PASSWORD` | SkillCorner API のユーザー名とパスワード（形の推定を使うときだけ。下記「SkillCorner からの形の推定」） |
 
    変数（任意）：同じ画面の **Variables** タブ → New repository variable
 
@@ -112,6 +113,21 @@ npm run deploy -- --project プロジェクトID --key JSONキーの場所 --adm
 - Gemini API の無料枠：1 分・1 日あたりの回数と量に上限があります（Google が変更することがあります）。上限に当たると「失敗」と表示され、翌日以降に取り直します。無料枠に送った内容は Google の製品改善に使われることがあるため、送るのは公式サイトの公開情報と登録済みの人名だけにしています（所見などの社内の文章は送りません）。
 - 任意：`GEMINI_API_KEY` の代わりに `ANTHROPIC_API_KEY`（Claude API、従量課金）を登録すると Claude で取り出します。
 - 手元で試す：`GOOGLE_APPLICATION_CREDENTIALS=sa.json GEMINI_API_KEY=… node scripts/ingest-official.mjs --project <プロジェクトID> --database <データベースID> --process`（`--check` で処理待ちの件数だけ確認）。
+
+### SkillCorner からの形の推定
+
+SkillCorner の試合データから、対戦相手の **保持時・非保持時の形** を推定し、レポートの③（基本システム）に使います（詳細は [docs/app-spec.md の 4-4](docs/app-spec.md#4-4-skillcorner-からの形の推定)、方法と検証は [prototypes/skillcorner/README.md](prototypes/skillcorner/README.md)）。
+
+1. **準備（初回だけ）**：GitHub のリポジトリの Settings → Secrets and variables → Actions → **New repository secret** で、`SKILLCORNER_USERNAME` と `SKILLCORNER_PASSWORD` を登録する（チャットやファイルには貼らない）。SkillCorner の API はクラウドの Claude からは届かないため、GitHub Actions から呼びます。
+2. **チーム ID を調べる**：GitHub の Actions →「Opponent report — SkillCorner shapes」→「Run workflow」の `search` にチーム名の一部（例 `Jeonbuk`）を入れて実行すると、実行結果の Summary に SkillCorner のチーム ID が出ます。
+3. **チームに登録する**：管理画面の「SkillCorner からの形の推定」でチームを選び、チーム ID を入れて「登録して取得」（JSON の `teams[].skillcorner_team_id` でも登録できます）。
+4. **反映**：GitHub Actions（`.github/workflows/opponent-skillcorner.yml`）が 10 分ごとに依頼を確認し、直近 15 試合を取得して推定します（10〜25 分ほど）。以後は毎晩 03:41 に新しい試合だけを取り込みます。
+
+- 推定は試合の `shapes_auto` に入れ、分析担当が入力した形（`shapes`）は変えません。レポートは局面ごとに **手入力を優先** し、手入力のない試合だけ推定を使います（レポート作成画面の「形が未入力の試合は SkillCorner の推定を使う」で切り替え）。
+- 試合がまだ登録されていなければ、日付・大会・相手・スコアも SkillCorner から登録します（手入力の試合と同じ日付・スコアなら、その試合に推定だけを足します）。
+- 選手は、名簿（公式サイトからの取得や JSON）と背番号・生年月日・英字名で照合します。照合できない選手は、図に SkillCorner の表記名（例 `K. Min-jae`）を出します。
+- 推定は分析担当の確認前の参考値です。資料にも「推定」と明記します。精度と限界は [prototypes/skillcorner/README.md](prototypes/skillcorner/README.md) の「検証」「限界」を参照してください。
+- 手元で試す：`GOOGLE_APPLICATION_CREDENTIALS=sa.json SKILLCORNER_USERNAME=… SKILLCORNER_PASSWORD=… node scripts/ingest-skillcorner.mjs --project <プロジェクトID> --database <データベースID> --process`。
 
 ### コマンド（大量の写真をまとめて入れるとき）
 

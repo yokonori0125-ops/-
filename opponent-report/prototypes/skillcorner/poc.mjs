@@ -4,15 +4,17 @@
 //   node poc.mjs matches <チームID> [件数]   … 直近の試合：結果、先発と役割、交代、監督、データ収集の品質
 //   node poc.mjs estimate <チームID> [件数]  … 保持時・非保持時の形（トラッキングなし。先に node opendata.mjs truth が必要）
 //   node poc.mjs tracking <チームID> [件数]  … 試作と同じトラッキングによる推定（tracking の権限が必要）
-// 実行には環境の Network secret（skillcorner.com の Basic 認証）と NODE_USE_ENV_PROXY=1 が要る
+// 認証：クラウド環境では Network secret（skillcorner.com の Basic 認証）と NODE_USE_ENV_PROXY=1、
+// 手元のコンピューターでは環境変数 SKILLCORNER_USERNAME・SKILLCORNER_PASSWORD（api.mjs を参照）
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { Readable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
 import { get, getAll } from './api.mjs';
 import { createShapeEstimator, parseCsv, jsonLines } from './shapes.mjs';
 import { buildRolePrior, inPossessionShape, outOfPossessionStructure } from './estimate.mjs';
 import { loadCases, roleSamples } from './opendata.mjs';
 
-const OUT = new URL('./.cache/api/', import.meta.url).pathname; mkdirSync(OUT, { recursive: true });
+const OUT = fileURLToPath(new URL('./.cache/api/', import.meta.url)); mkdirSync(OUT, { recursive: true });
 const save = (name, d) => writeFileSync(OUT + name, typeof d === 'string' ? d : JSON.stringify(d, null, 1));
 const cached = async (name, fn) => { if (existsSync(OUT + name)) return JSON.parse(readFileSync(OUT + name, 'utf8')); const d = await fn(); save(name, d); return d; };
 const cachedText = async (name, fn) => { if (existsSync(OUT + name)) return readFileSync(OUT + name, 'utf8'); const d = await fn(); save(name, d); return d; };
