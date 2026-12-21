@@ -339,7 +339,7 @@ test('Gemini の取り出し役：無料枠の上限・途中停止・拒否を�
 });
 
 // ---- SkillCorner のチームの自動照合 ----
-import { resolveTeam, nameScore, contractedTeams } from '../src/skillcorner/resolve.mjs';
+import { resolveTeam, nameScore, contractedTeams, cleanNameEn, teamNames } from '../src/skillcorner/resolve.mjs';
 
 test('SkillCorner：チーム名の照合（英字名・ID から自動で決め、紛らわしいときは候補を返す）', () => {
   const cands = [{ id: 1, name: 'Kyoto Sanga FC' }, { id: 2, name: 'Kyoto Sangyo University' }, { id: 3, name: 'Ulsan HD FC' }, { id: 4, name: 'Shanghai Port FC' }, { id: 5, name: 'Shanghai Shenhua FC' }, { id: 6, name: 'Johor Darul Ta\'zim FC' }];
@@ -357,6 +357,18 @@ test('SkillCorner：チーム名の照合（英字名・ID から自動で決め
   // 同点なら直近のシーズンに出ているチームを先に
   const tie = resolveTeam({ id: 'x', name_ja: 'x', name_en: 'Twin City' }, [{ id: 7, name: 'Twin City United', recent: false }, { id: 8, name: 'Twin City Athletic', recent: true }]);
   assert.equal(tie.candidates[0].id, 8);
+  // 数字だけのチーム ID は名前として使わない（「英字名がない」と案内する）
+  assert.deepEqual(teamNames({ id: '1', name_ja: '京都' }), []);
+  const numeric = resolveTeam({ id: '2', name_ja: '蔚山' }, [{ id: 9, name: 'FC 2' }, ...cands]);
+  assert.equal(numeric.status, 'none');
+  assert.match(numeric.reason, /英字のチーム名が登録されていません/);
+  assert.equal(resolveTeam({ id: '2', name_ja: '蔚山', name_en: 'Ulsan HD FC' }, cands).team.id, 3, '英字名を入れれば決まる');
+});
+
+test('SkillCorner：英字のチーム名の入力を検査して整える', () => {
+  assert.equal(cleanNameEn('  Kyoto　Sanga  FC '), 'Kyoto Sanga FC');
+  assert.equal(cleanNameEn('Ｕｌｓａｎ HD'), 'Ulsan HD', '全角英字は半角に');
+  for (const bad of ['', '  ', '123', 'FC', '京都サンガ', 'x'.repeat(101)]) assert.throws(() => cleanNameEn(bad), Error, bad);
 });
 
 test('SkillCorner：契約している大会のチームを集める（重複をまとめ、直近のシーズンに出ているかを付ける）', async () => {

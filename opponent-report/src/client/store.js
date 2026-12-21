@@ -10,6 +10,7 @@ import {
 } from 'firebase/firestore';
 import { buildReport } from '../shared/report.js';
 import { bundleToWrites, ID_RE } from '../shared/import.js';
+import { cleanNameEn } from '../skillcorner/resolve.mjs';
 
 let auth;
 let db;
@@ -313,6 +314,23 @@ export async function chooseSkillcornerTeam(teamId, candidate) {
   if (candidate && !(Number.isInteger(data.skillcorner_team_id) && data.skillcorner_team_id > 0)) throw new Error('SkillCorner のチームが不正です');
   await setDoc(doc(db, 'teams', teamId), { ...data, skillcorner_status: deleteField(), updated_at: serverTimestamp() }, { merge: true });
   await requestShapes(teamId);
+}
+
+/**
+ * 英字のチーム名を保存し、その名前で SkillCorner のチームを照合し直すよう依頼する（管理者のみ）。
+ * 決まっていた SkillCorner のチームは外す（処理係が新しい名前で照合し、違うチームなら前のチームの試合を片付ける）
+ */
+export async function saveNameEnAndRematch(teamId, nameEn) {
+  if (!ID_RE.test(teamId)) throw new Error('チームが不正です');
+  const name_en = cleanNameEn(nameEn);
+  if (!(await getTeam(teamId))) throw new Error('チームが見つかりません');
+  await setDoc(doc(db, 'teams', teamId), {
+    name_en,
+    skillcorner_team_id: deleteField(), skillcorner_team_name: deleteField(), skillcorner_matched_by: deleteField(),
+    skillcorner_status: deleteField(), updated_at: serverTimestamp(),
+  }, { merge: true });
+  await requestShapes(teamId);
+  return name_en;
 }
 
 export async function getTeam(teamId) {

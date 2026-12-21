@@ -2,6 +2,7 @@
 //
 // 照合のルール
 // - アプリのチームの英字名（name_en）・略称・日本語名・チーム ID のうち、ラテン文字の語を使う（例 "kyoto-sanga" → kyoto, sanga）。
+//   数字だけの名前（チーム ID "1" など）は使わない。英字名がなければ、画面の「英字のチーム名」に入れてもらう。
 // - SkillCorner 側は、契約している大会（/competition_editions/?user=true）に出ているチームだけを候補にする。
 // - FC・SC などのクラブの種別を表す語とアクセントの違いは無視し、語の一致度（0〜1）で比べる。
 // - 一致度 AUTO_MIN 以上で、2 位と AUTO_MARGIN 以上の差があれば自動で決める。それ以外は候補を返し、管理者が選ぶ。
@@ -32,10 +33,19 @@ export function nameScore(a, b) {
   return Math.max(jaccard, contain * 0.85);
 }
 
-/** アプリのチームの、照合に使える名前 */
+/** アプリのチームの、照合に使える名前（英字の語を含むものだけ。数字だけの ID などは除く） */
 export function teamNames(team) {
   const out = [team.name_en, team.short_name, team.name_ja, team.id && String(team.id).replace(/[-_]+/g, ' ')];
-  return [...new Set(out.filter((n) => n && tokens(n).length))];
+  return [...new Set(out.filter((n) => n && tokens(n).some((t) => /[a-z]/.test(t))))];
+}
+
+/** 画面の「英字のチーム名」の入力を検査して整える。不正なら Error */
+export function cleanNameEn(value) {
+  const s = String(value ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim();
+  if (!s) throw new Error('英字のチーム名を入れてください');
+  if (s.length > 100) throw new Error('英字のチーム名は 100 文字以内にしてください');
+  if (!tokens(s).some((t) => /[a-z]/.test(t))) throw new Error('英字のチーム名には、FC などを除いた英字の語を入れてください（例 Kyoto Sanga FC）');
+  return s;
 }
 
 export const AUTO_MIN = 0.8;
@@ -49,7 +59,7 @@ const MAX_CANDIDATES = 8;
  */
 export function resolveTeam(team, candidates) {
   const names = teamNames(team);
-  if (!names.length) return { status: 'none', candidates: [], reason: '英字のチーム名（name_en）が登録されていません。公式サイトからの取得か JSON の投入で英字名を入れると照合できます' };
+  if (!names.length) return { status: 'none', candidates: [], reason: '英字のチーム名が登録されていません。画面の「英字のチーム名」に SkillCorner での表記（例 Kyoto Sanga FC）を入れると照合し直します' };
   const scored = [];
   const seen = new Set();
   for (const c of candidates) {
@@ -61,7 +71,7 @@ export function resolveTeam(team, candidates) {
   // 同点なら直近のシーズンに出ているチームを先に
   scored.sort((a, b) => b.score - a.score || Number(b.recent) - Number(a.recent) || a.name.localeCompare(b.name));
   const top = scored.slice(0, MAX_CANDIDATES).map(({ id, name, score }) => ({ id, name, score }));
-  if (!scored.length) return { status: 'none', candidates: [], reason: `SkillCorner の契約範囲の大会に「${names[0]}」に近いチームが見つかりません` };
+  if (!scored.length) return { status: 'none', candidates: [], reason: `SkillCorner の契約範囲の大会に「${names[0]}」に近いチームが見つかりません。画面の「英字のチーム名」を SkillCorner での表記（例 Kyoto Sanga FC）に直すと照合し直します` };
   const [a, b] = scored;
   if (a.score >= AUTO_MIN && (!b || a.score - b.score >= AUTO_MARGIN)) return { status: 'matched', team: top[0], candidates: top };
   return { status: 'ambiguous', candidates: top, reason: `候補が絞りきれません（${top.slice(0, 3).map((c) => `${c.name} ${Math.round(c.score * 100)}%`).join('、')}）` };

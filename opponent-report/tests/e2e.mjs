@@ -261,13 +261,35 @@ let count;
   await adb.doc('teams/testclub').set({ skillcorner_status: 'review', skillcorner_candidates: candidates }, { merge: true });
   const page = await newPage();
   await signIn(page, `${BASE}?team=testclub`, 'admin2@example.com');
-  await page.waitForFunction(() => document.querySelector('#sc-status').textContent.includes('候補から選んでください'));
+  await page.waitForFunction(() => document.querySelector('#sc-status').textContent.includes('候補から選ぶか'));
   assert.equal(await page.isVisible('#sc-pick'), true);
   await page.selectOption('#sc-candidates', String(TWIN[1]));
   await page.click('#btn-sc-pick');
   await page.waitForFunction(() => document.querySelector('#sc-status').textContent.includes('取得を待っています'));
   const team = (await adb.doc('teams/testclub').get()).data();
   assert.deepEqual([team.skillcorner_team_id, team.skillcorner_team_name, team.skillcorner_matched_by], [TWIN[1], 'Twin City Athletic', 'admin']);
+  assert.equal((await adb.doc('shapeRequests/testclub').get()).get('status'), 'pending');
+  await page.context().close();
+}
+
+// 管理者：英字のチーム名がなく候補も出ないとき、レポート作成画面で英字名を入れて照合し直す
+{
+  await adb.doc('shapeRequests/testclub').set({ team_id: 'testclub', status: 'review', message: 'SkillCorner のチームを自動で決められませんでした：英字のチーム名が登録されていません', candidates: [], requested_by: 'x', requested_at: Timestamp.now(), finished_at: Timestamp.now() });
+  await adb.doc('teams/testclub').set({ skillcorner_status: 'review', skillcorner_candidates: [] }, { merge: true });
+  const page = await newPage();
+  await signIn(page, `${BASE}?team=testclub`, 'admin2@example.com');
+  await page.waitForFunction(() => document.querySelector('#sc-status').textContent.includes('英字のチーム名が登録されていません'));
+  assert.equal(await page.isVisible('#sc-name-en'), true, '英字名の入力欄');
+  assert.equal(await page.isVisible('#sc-candidates'), false, '候補がなければ選択欄は出さない');
+  await page.fill('#sc-name-en', '1');
+  await page.click('#btn-sc-name');
+  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('英字の語を入れて'));
+  await page.fill('#sc-name-en', '  Twin City  Athletic ');
+  await page.click('#btn-sc-name');
+  await page.waitForFunction(() => document.querySelector('#sc-status').textContent.includes('取得を待っています'));
+  const team = (await adb.doc('teams/testclub').get()).data();
+  assert.equal(team.name_en, 'Twin City Athletic');
+  assert.deepEqual([team.skillcorner_team_id, team.skillcorner_matched_by, team.skillcorner_status], [undefined, undefined, undefined], '決まっていたチームを外して照合し直す');
   assert.equal((await adb.doc('shapeRequests/testclub').get()).get('status'), 'pending');
   await page.context().close();
 }
