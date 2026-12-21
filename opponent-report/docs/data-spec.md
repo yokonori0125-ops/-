@@ -46,7 +46,7 @@
 | （画像） | `photos/{key}` | `{ mime, data（base64）, subject, updated_at }` |
 | （利用者） | `members/{メールアドレス（小文字）}` | `{ role: 'admin' / 'viewer', addedAt, addedBy }` |
 | （公式サイトからの取得依頼） | `ingestRequests/{team_id}` | 下記「自動取得の記録」 |
-| （SkillCorner からの推定の依頼） | `shapeRequests/{team_id}` | `ingestRequests` と同じ形（`force` はない）。summary に試合数・推定できた数・対応しなかった選手の延べ人数 |
+| （SkillCorner からの推定の依頼） | `shapeRequests/{team_id}` | `ingestRequests` と同じ形（`force` はない）。summary に試合数・推定できた数・対応しなかった選手の延べ人数。SkillCorner のチームを自動で決められなければ `review`（要確認）とし、`candidates`（候補 `{ id, name, score }` の配列）を付ける |
 
 - 取り込みは、JSON に書いた項目だけを更新します（他の項目は残る）。`shapes`・`substitutions`・`coaching_career` は書いた場合は丸ごと置き換え。
 - 削除は Firebase コンソールで行います（取り込みでは削除しない）。
@@ -64,8 +64,11 @@
 | logo_key |  | ロゴの画像キー（管理画面で登録すると自動設定） | `t_sample-united_m1x2y3` |
 | official_url |  | 公式サイトの URL（登録すると自動取得の対象になる） | `https://www.example-fc.jp/` |
 | official_fetched_at / official_status |  | 最後に自動取得した日時と結果（処理係が書く。JSON では入れない） | — |
-| skillcorner_team_id |  | SkillCorner のチーム ID（正の整数。登録すると形の推定の対象になる） | `2158` |
-| skillcorner_fetched_at / skillcorner_status |  | 最後に SkillCorner から取得した日時と結果（処理係が書く。JSON では入れない） | — |
+| skillcorner_team_id |  | SkillCorner のチーム ID（正の整数）。**入れなくてよい**：なければ処理係がチーム名（`name_en`・`short_name`・`id`）から自動で照合して書く。JSON で入れた ID は照合し直さない | `2158` |
+| skillcorner_team_name / skillcorner_matched_by |  | 照合した SkillCorner のチーム名と決め方（`auto` 自動で照合／`admin` 管理者が候補から選択。なければ ID を直接登録）。処理係・画面が書く。JSON では入れない | — |
+| skillcorner_candidates |  | 照合の候補（上位 8 件の `{ id, name, score }`。要確認のとき画面に出す）。処理係が書く | — |
+| skillcorner_ingested_team_id |  | 最後に取り込んだ SkillCorner のチーム ID（選び直したとき前のチームの試合を片付けるため）。処理係が書く | — |
+| skillcorner_fetched_at / skillcorner_status |  | 最後に SkillCorner から取得した日時と結果（`done`・`review`・`error`。処理係が書く。JSON では入れない） | — |
 
 #### 自動取得の記録（teams・people・roster の各文書に付く `auto`）
 

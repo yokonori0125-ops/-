@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { initializeApp, getApp } from 'firebase-admin/app';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
-import { makeMatch, startMockApi, TEAM, USER, PASS } from './fixtures/skillcorner-api.mjs';
+import { makeMatch, startMockApi, TEAM, USER, PASS, TWIN } from './fixtures/skillcorner-api.mjs';
 
 const root = resolve(new URL('..', import.meta.url).pathname);
 const PROJECT = 'demo-opponent-report';
@@ -30,7 +30,9 @@ let api;
 before(async () => {
   api = await startMockApi({ matches, noEvents: [503] });
   await db.doc('teams/sc-club').set({ id: 'sc-club', name_ja: 'SC クラブ', skillcorner_team_id: TEAM });
-  await db.doc('teams/sc-noid').set({ id: 'sc-noid', name_ja: 'ID なし' });
+  await db.doc('teams/sc-noid').set({ id: 'sc-noid', name_ja: '名前は日本語だけ' });
+  await db.doc('teams/sc-auto').set({ id: 'sc-auto', name_ja: 'テストクラブ', name_en: 'Test Club F.C.' });
+  await db.doc('teams/sc-twin').set({ id: 'sc-twin', name_ja: 'ツインシティ', name_en: 'Twin City' });
   await db.doc('people/sc-club-kim').set({ id: 'sc-club-kim', name_ja: 'キム・ミンジェ', name_en: 'Kim Min-jae', birth_date: '1996-11-15' });
   await db.doc('teams/sc-club/roster/sc-club-kim__player').set({ team_id: 'sc-club', person_id: 'sc-club-kim', role: 'player', squad_number: 2 });
   // 分析担当が手で入れた試合（SkillCorner の 502 と同じ試合。日付は現地の翌日）。保持時の形は手入力がある
@@ -41,7 +43,7 @@ before(async () => {
 });
 after(async () => {
   api?.server.close();
-  for (const path of ['teams/sc-club', 'teams/sc-noid']) await db.recursiveDelete(db.doc(path));
+  for (const path of ['teams/sc-club', 'teams/sc-noid', 'teams/sc-auto', 'teams/sc-twin']) await db.recursiveDelete(db.doc(path));
   for (const id of ['people/sc-club-kim', 'competitions/sc-88', 'competitions/sc-77']) await db.doc(id).delete();
   for (const d of (await db.collection('shapeRequests').get()).docs) await d.ref.delete();
 });
@@ -103,9 +105,11 @@ test('依頼を処理して、試合を作り、手入力の試合には推定�
   assert.equal(team.skillcorner_status, 'done');
   assert.ok(team.skillcorner_fetched_at);
 
-  const err = (await db.doc('shapeRequests/sc-noid').get()).data();
-  assert.equal(err.status, 'error');
-  assert.match(err.message, /SkillCorner のチーム ID が登録されていません/);
+  // ID がなく、照合に使える英字の名前もないチームは「要確認」（候補なし）
+  const noid = (await db.doc('shapeRequests/sc-noid').get()).data();
+  assert.equal(noid.status, 'review', noid.message);
+  assert.match(noid.message, /見つかりません/);
+  assert.equal((await db.doc('teams/sc-noid').get()).get('skillcorner_status'), 'review');
 });
 
 test('2 回目は推定済みの試合を計算し直さない。管理者が直した項目は上書きしない', async () => {
@@ -120,13 +124,67 @@ test('2 回目は推定済みの試合を計算し直さない。管理者が直
   assert.equal((await matchDocs()).get('sc-501').opponent_name, '相手A（手直し）');
 });
 
-test('毎晩の更新：チーム ID のあるチームに依頼を作る。止まった依頼は失敗にする。認証情報がなければ失敗にする', async () => {
+test('ID の入力なし：チーム名から SkillCorner のチームを自動で決めて取り込む。決めきれなければ候補を出し、管理者が選ぶ', async () => {
+  await request('sc-auto');
+  await request('sc-twin');
+  await worker(['--project', PROJECT, '--process']);
+
+  const auto = (await db.doc('shapeRequests/sc-auto').get()).data();
+  assert.equal(auto.status, 'done', auto.message);
+  assert.match(auto.message, /SkillCorner のチームを「Test Club FC」（一致度 100%）に自動で決めました。3 試合を取り込みました/);
+  const team = (await db.doc('teams/sc-auto').get()).data();
+  assert.deepEqual([team.skillcorner_team_id, team.skillcorner_team_name, team.skillcorner_matched_by, team.skillcorner_ingested_team_id], [TEAM, 'Test Club FC', 'auto', TEAM]);
+  assert.equal((await db.collection('teams/sc-auto/matches').get()).size, 3);
+
+  const twin = (await db.doc('shapeRequests/sc-twin').get()).data();
+  assert.equal(twin.status, 'review');
+  assert.match(twin.message, /候補が絞りきれません/);
+  assert.deepEqual(twin.candidates.map((c) => c.id).sort(), [...TWIN].sort());
+  const twinTeam = (await db.doc('teams/sc-twin').get()).data();
+  assert.equal(twinTeam.skillcorner_team_id, undefined, '決めきれないときは書かない');
+  assert.equal(twinTeam.skillcorner_candidates.length, 2);
+
+  // 管理者が候補から選ぶ（画面は teams/{id} に skillcorner_team_id を書いて依頼する）→ そのチームで取り込む（このチームは試合なし）
+  await db.doc('teams/sc-twin').set({ skillcorner_team_id: TWIN[0], skillcorner_team_name: 'Twin City United', skillcorner_matched_by: 'admin' }, { merge: true });
+  await request('sc-twin');
+  await worker(['--project', PROJECT, '--process']);
+  const picked = (await db.doc('shapeRequests/sc-twin').get()).data();
+  assert.equal(picked.status, 'error');
+  assert.match(picked.message, new RegExp(`SkillCorner に試合がありません（チーム ID ${TWIN[0]}`));
+  assert.equal(picked.candidates, undefined, '処理を始めたら前回の候補は消す');
+});
+
+test('管理者が SkillCorner のチームを選び直すと、前のチームの試合を片付ける（手入力の試合は推定だけ外す）', async () => {
+  await db.doc('teams/sc-club').set({ skillcorner_team_id: TWIN[1], skillcorner_team_name: 'Twin City Athletic', skillcorner_matched_by: 'admin' }, { merge: true });
+  await request('sc-club');
+  await worker(['--project', PROJECT, '--process']);
+  const ms = await matchDocs();
+  assert.deepEqual([...ms.keys()], ['manual-1'], '自動で作った試合は消える');
+  const manual = ms.get('manual-1');
+  assert.equal(manual.sc_match_id, undefined);
+  assert.equal(manual.shapes_auto, undefined);
+  assert.equal(manual.shapes.in_possession.formation, '3-4-3', '手入力の形は残る');
+  // 元に戻すと、取り込み直す
+  await db.doc('teams/sc-club').set({ skillcorner_team_id: TEAM }, { merge: true });
+  await request('sc-club');
+  await worker(['--project', PROJECT, '--process']);
+  assert.equal((await db.doc('shapeRequests/sc-club').get()).get('status'), 'done');
+  assert.equal((await matchDocs()).size, 3);
+});
+
+test('毎晩の更新：チームが決まったチームと、まだ依頼していないチームに依頼を作る。止まった依頼は失敗にする。認証情報がなければ失敗にする', async () => {
   await db.doc('teams/sc-club').update({ skillcorner_fetched_at: Timestamp.fromMillis(Date.now() - 21 * 3_600_000) });
   await db.doc('shapeRequests/sc-noid').set({ team_id: 'sc-noid', status: 'running', started_at: Timestamp.fromMillis(Date.now() - 31 * 60_000) });
+  await db.doc('teams/sc-new').set({ id: 'sc-new', name_ja: '新しいチーム', name_en: 'Brand New' });
   const { output } = await worker(['--project', PROJECT, '--check', '--refresh-stale']);
-  assert.match(output, /pending=1/);
+  assert.match(output, /pending=\d+/);
   assert.equal((await db.doc('shapeRequests/sc-club').get()).get('requested_by'), 'schedule');
+  assert.equal((await db.doc('shapeRequests/sc-new').get()).get('requested_by'), 'schedule', 'まだ依頼していないチーム');
+  assert.equal((await db.doc('shapeRequests/sc-auto').get()).get('status'), 'done', '取得したばかりのチームは依頼しない');
   assert.equal((await db.doc('shapeRequests/sc-noid').get()).get('status'), 'error');
+  // この後の確認のため、sc-club 以外の処理待ちは片付ける
+  for (const d of (await db.collection('shapeRequests').where('status', '==', 'pending').get()).docs) if (d.id !== 'sc-club') await d.ref.delete();
+  await db.recursiveDelete(db.doc('teams/sc-new'));
 
   await worker(['--project', PROJECT, '--process'], { SKILLCORNER_USERNAME: '', SKILLCORNER_PASSWORD: '' });
   const req = (await db.doc('shapeRequests/sc-club').get()).data();

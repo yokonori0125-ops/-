@@ -6,7 +6,7 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, setDoc, deleteDoc, collection,
-  query, where, orderBy, limit, writeBatch, serverTimestamp, onSnapshot, arrayRemove,
+  query, where, orderBy, limit, writeBatch, serverTimestamp, onSnapshot, arrayRemove, deleteField,
 } from 'firebase/firestore';
 import { buildReport } from '../shared/report.js';
 import { bundleToWrites, ID_RE } from '../shared/import.js';
@@ -187,7 +187,7 @@ export async function exportTeam(teamId) {
   const teamSnap = await getDoc(doc(db, 'teams', teamId));
   if (!teamSnap.exists()) throw new Error('チームが見つかりません');
   // 自動取得の管理情報は書き出さない（再投入できる形にする）
-  const strip = ({ updated_at, auto, official_fetched_at, official_status, shapes_auto, sc_match_id, skillcorner_fetched_at, skillcorner_status, ...rest }) => Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== null && v !== undefined));
+  const strip = ({ updated_at, auto, official_fetched_at, official_status, shapes_auto, sc_match_id, skillcorner_fetched_at, skillcorner_status, skillcorner_team_name, skillcorner_matched_by, skillcorner_candidates, skillcorner_ingested_team_id, ...rest }) => Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== null && v !== undefined));
   const { notes = {}, ...team } = strip(teamSnap.data());
   const [rosterSnap, matchSnap, recordSnap, compSnap] = await Promise.all([
     getDocs(collection(db, 'teams', teamId, 'roster')),
@@ -299,12 +299,19 @@ export async function listShapeRequests() {
   return new Map(snap.docs.map((d) => [d.id, d.data()]));
 }
 
-/** チームに SkillCorner のチーム ID を登録（または変更）して、推定を依頼する */
-export async function registerSkillcornerTeam(teamId, scTeamId) {
+/**
+ * 管理者が、候補から SkillCorner のチームを選んで推定を依頼する（ID の入力は不要）。
+ * candidate が null なら選択を外し、チーム名から自動で照合し直す。
+ * @param {{id:number, name:string}|null} candidate
+ */
+export async function chooseSkillcornerTeam(teamId, candidate) {
   if (!ID_RE.test(teamId)) throw new Error('チームが不正です');
-  if (!Number.isInteger(scTeamId) || scTeamId <= 0) throw new Error('SkillCorner のチーム ID は正の整数で入力してください');
   if (!(await getTeam(teamId))) throw new Error('チームが見つかりません');
-  await setDoc(doc(db, 'teams', teamId), { skillcorner_team_id: scTeamId, updated_at: serverTimestamp() }, { merge: true });
+  const data = candidate
+    ? { skillcorner_team_id: Number(candidate.id), skillcorner_team_name: String(candidate.name || ''), skillcorner_matched_by: 'admin' }
+    : { skillcorner_team_id: deleteField(), skillcorner_team_name: deleteField(), skillcorner_matched_by: deleteField() };
+  if (candidate && !(Number.isInteger(data.skillcorner_team_id) && data.skillcorner_team_id > 0)) throw new Error('SkillCorner のチームが不正です');
+  await setDoc(doc(db, 'teams', teamId), { ...data, skillcorner_status: deleteField(), updated_at: serverTimestamp() }, { merge: true });
   await requestShapes(teamId);
 }
 

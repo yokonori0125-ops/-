@@ -3,7 +3,7 @@ import { startSession } from './session.js';
 import {
   listTeams, listRoster, importBundle, exportTeam, uploadImage, photoDataUrl,
   listMembers, addMember, removeMember, listIngest, requestIngest, registerOfficialTeam,
-  listShapeRequests, requestShapes, registerSkillcornerTeam,
+  listShapeRequests, requestShapes, chooseSkillcornerTeam,
 } from './store.js';
 import { ID_RE } from '../shared/import.js';
 
@@ -114,36 +114,46 @@ function warningsCell(r) {
   return msg;
 }
 
+// SkillCorner：全チームの照合と取得の状況。要確認・選び直しは候補から選ぶ（ID の入力は不要）
 async function loadSkillcorner() {
   const [teams, reqs] = await Promise.all([listTeams(), listShapeRequests()]);
-  const sel = $('sc-team');
-  const prev = sel.value;
-  sel.replaceChildren(...teams.map((t) => Object.assign(document.createElement('option'), { value: t.id, textContent: `${t.name_ja}${t.skillcorner_team_id ? `（ID ${t.skillcorner_team_id}）` : ''}` })));
-  if (prev && teams.some((t) => t.id === prev)) sel.value = prev;
   const body = $('sc-list');
   body.replaceChildren();
-  const linked = teams.filter((t) => t.skillcorner_team_id);
-  for (const t of linked) {
+  const done = async (msg, err = false) => { status('sc-status', msg, err); await loadSkillcorner().catch(() => {}); };
+  const fail = (e) => done(e.code === 'permission-denied' ? '依頼できません（処理待ち・取得中の間はできません）' : e.message, true);
+  for (const t of teams) {
     const r = reqs.get(t.id);
     const tr = document.createElement('tr');
+    tr.dataset.team = t.id;
     const badge = Object.assign(document.createElement('span'), { className: `badge ${r?.status || ''}`, textContent: INGEST[r?.status] || '未取得' });
     const busy = r && ['pending', 'running'].includes(r.status);
-    const btn = Object.assign(document.createElement('button'), { type: 'button', textContent: '今すぐ取得', disabled: busy });
-    btn.addEventListener('click', async () => {
-      try {
-        await requestShapes(t.id);
-        status('sc-status', '取得を依頼しました。反映まで 10〜25 分ほどかかります');
-      } catch (e) {
-        status('sc-status', e.code === 'permission-denied' ? '依頼できません（処理待ち・取得中の間はできません）' : e.message, true);
-      }
-      await loadSkillcorner().catch(() => {});
-    });
-    tr.append(cell(t.name_ja), cell(String(t.skillcorner_team_id), 'mono'), cell(badge), cell(fmt(t.skillcorner_fetched_at)), cell(warningsCell(r)), cell(btn));
+    const how = { auto: '自動で照合', admin: '管理者が選択' }[t.skillcorner_matched_by] || (t.skillcorner_team_id ? 'ID を登録' : '');
+    const who = t.skillcorner_team_id ? `${t.skillcorner_team_name || `ID ${t.skillcorner_team_id}`}${how ? `（${how}）` : ''}` : '未照合';
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const fetchBtn = Object.assign(document.createElement('button'), { type: 'button', textContent: '今すぐ取得', disabled: busy });
+    fetchBtn.addEventListener('click', () => requestShapes(t.id).then(() => done('取得を依頼しました。反映まで 10〜25 分ほどかかります'), fail));
+    actions.append(fetchBtn);
+    const candidates = (r?.candidates?.length ? r.candidates : t.skillcorner_candidates) || [];
+    if (!busy && (candidates.length || t.skillcorner_team_id)) {
+      const sel = Object.assign(document.createElement('select'), { className: 'sc-candidates' });
+      sel.setAttribute('aria-label', `${t.name_ja} の SkillCorner のチーム`);
+      sel.append(...candidates.map((c) => Object.assign(document.createElement('option'), { value: String(c.id), textContent: `${c.name}（${Math.round((c.score ?? 0) * 100)}%）` })));
+      if (t.skillcorner_team_id) sel.append(Object.assign(document.createElement('option'), { value: '', textContent: 'チーム名から自動で照合し直す' }));
+      if (t.skillcorner_team_id && candidates.some((c) => c.id === t.skillcorner_team_id)) sel.value = String(t.skillcorner_team_id);
+      const pick = Object.assign(document.createElement('button'), { type: 'button', textContent: '確定', className: 'sc-pick-btn' });
+      pick.addEventListener('click', () => {
+        const cand = sel.value ? candidates.find((c) => String(c.id) === sel.value) : null;
+        chooseSkillcornerTeam(t.id, cand).then(() => done(`${t.name_ja}：${cand ? `「${cand.name}」に決めて` : '自動で照合し直すよう'}取得を依頼しました`), fail);
+      });
+      actions.append(sel, pick);
+    }
+    tr.append(cell(t.name_ja), cell(who), cell(badge), cell(fmt(t.skillcorner_fetched_at)), cell(warningsCell(r)), cell(actions));
     body.appendChild(tr);
   }
-  if (!linked.length) {
+  if (!teams.length) {
     const tr = document.createElement('tr');
-    const td = cell('まだ登録されていません');
+    const td = cell('チームが登録されていません');
     td.colSpan = 6;
     tr.append(td);
     body.appendChild(tr);
@@ -282,20 +292,6 @@ async function init({ user }) {
     }
   });
 
-  $('btn-sc-register').addEventListener('click', async () => {
-    const teamId = $('sc-team').value;
-    const scId = Number($('sc-id').value);
-    if (!teamId) { status('sc-status', 'チームを選んでください（先に公式サイトの登録か JSON の投入でチームを作ります）', true); return; }
-    if (!Number.isInteger(scId) || scId <= 0) { status('sc-status', 'SkillCorner のチーム ID を数字で入力してください', true); return; }
-    try {
-      await registerSkillcornerTeam(teamId, scId);
-      status('sc-status', '登録し、取得を依頼しました。反映まで 10〜25 分ほどかかります');
-      $('sc-id').value = '';
-      await loadSkillcorner();
-    } catch (e) {
-      status('sc-status', e.code === 'permission-denied' ? '登録できません（処理待ち・取得中の間は依頼できません）' : e.message, true);
-    }
-  });
 
   $('team').addEventListener('change', loadPeople);
   await Promise.all([
