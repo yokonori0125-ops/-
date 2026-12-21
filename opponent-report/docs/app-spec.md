@@ -27,7 +27,7 @@
 | --- | --- |
 | 実装・テスト | 完了。main に反映済み（PR #9、#10） |
 | 本番公開 | **公開済み**（2026-12-20。Google ログインを確認） |
-| SkillCorner からの形の推定 | 実装・テスト済み（試作 PR #13 の方法を本番化。エミュレーターと模擬 API で確認。実際の SkillCorner API では未確認）。本番での動作には、シークレット `SKILLCORNER_USERNAME`・`SKILLCORNER_PASSWORD` の登録と、チームへの SkillCorner のチーム ID の登録が必要 |
+| SkillCorner からの形の推定 | 実装・テスト済み（試作 PR #13 の方法を本番化。エミュレーターと模擬 API で確認。実際の SkillCorner API では未確認）。本番での動作には、シークレット `SKILLCORNER_USERNAME`・`SKILLCORNER_PASSWORD` の登録が必要。SkillCorner のチームはチーム名から自動で照合する（ID の登録は不要） |
 | 公式サイトからの自動取得 | 実装・テスト済み（エミュレーターと模擬サイトで確認。実際の Gemini API と実在のクラブサイトでは未確認）。本番での動作には、シークレット `GEMINI_API_KEY` の登録と main への反映が必要 |
 | 費用の方針 | すべて無料の範囲で運用する（Firebase は Spark プランで請求先アカウントを登録しない。GitHub Actions は公開リポジトリの無料枠。生成 AI は Gemini API の無料枠） |
 | 公開先 | 画面：`https://<プロジェクト ID>.web.app/`／管理画面：同 `admin.html`（Firebase Hosting）。以前の公開先（GitHub Pages）は移転のお知らせのみ |
@@ -55,7 +55,9 @@ GitHub Actions（5 分ごと・毎晩）：公式サイトを取得 → 読む�
 画面が状態の変化を受け取り、レポートを読み込み直す
 
 SkillCorner からの形の推定（第 4-4 節）
-画面で依頼（shapeRequests に「処理待ち」を書く）／毎晩、チーム ID のある全チーム
+チームを選ぶと画面が依頼（shapeRequests に「処理待ち」を書く）／毎晩、全チーム
+   ▼
+SkillCorner のチームが未決定なら、契約範囲の大会のチーム一覧と英字名で照合（決めきれなければ「要確認」で候補を出し、管理者が選ぶ）
    ▼
 GitHub Actions（10 分ごと・毎晩）：SkillCorner API（Basic 認証）から直近の試合・イベントを取得 → 保持時・非保持時の形を推定 → 試合の shapes_auto に登録
    ▼
@@ -81,7 +83,7 @@ GitHub Actions（10 分ごと・毎晩）：SkillCorner API（Basic 認証）か
 
 | 区分 | 入力項目 |
 | --- | --- |
-| 対象 | 対戦相手チーム、基準日（この日までの試合で集計）、システム集計に使う直近の試合数（1〜60、既定 10）、「形が未入力の試合は SkillCorner の推定を使う」（既定オン）。SkillCorner のチーム ID があるチームは推定の取得状況を表示（管理者には「SkillCorner から再取得」） |
+| 対象 | 対戦相手チーム、基準日（この日までの試合で集計）、システム集計に使う直近の試合数（1〜60、既定 10）、「形が未入力の試合は SkillCorner の推定を使う」（既定オン）。チームを選ぶと推定の取得を自動で依頼し（最後の取得から 20 時間以上たっているとき）、取得状況と照合したチーム名を表示。終わるとレポートに反映。管理者には「SkillCorner から再取得」「SkillCorner のチームを変更」と、要確認のときの候補選択 |
 | 表紙 | 対戦する試合、試合日、作成者、取扱区分（既定「社内限り」） |
 | 出力する項目 | ① 1.1、① 1.2、② 監督情報、③ 基本システム、付録（チェックで選択） |
 | 文章の調整 | 監督の性格・人物像、システムの概要（3-1）、保持時のメモ（3-2）、非保持時のメモ（3-3）。データ基盤の文章を初期値として表示し、出力前に編集できる（データ基盤には書き戻さない） |
@@ -95,7 +97,7 @@ GitHub Actions（10 分ごと・毎晩）：SkillCorner API（Basic 認証）か
 | データの投入 | JSON を検証してから一括で書き込み。誤りがあれば一覧を表示し、何も書き込まない |
 | 顔写真・ロゴ | チームの所属者ごとに登録（自動で縮小。顔写真は最大 600×750 の JPEG） |
 | 書き出し | チーム単位で現在の内容を JSON に書き出し、編集して再投入できる |
-| SkillCorner からの形の推定 | チームを選んで SkillCorner のチーム ID を登録すると推定を依頼する。登録済みのチームごとの状態・最終取得日時・メッセージと注意点の一覧、「今すぐ取得」 |
+| SkillCorner からの形の推定 | 全チームについて、照合した SkillCorner のチーム（自動で照合／管理者が選択／ID を登録）、状態・最終取得日時・メッセージと注意点を一覧で表示。「今すぐ取得」、候補からの選択と「確定」（要確認のとき・選び直すとき） |
 | 公式サイトからの自動取得 | チーム ID・チーム名・公式サイトの URL を登録すると取得を依頼する。チームごとの状態（処理待ち・取得中・完了・要確認・失敗）、最終取得日時、メッセージと注意点を一覧で表示。「今すぐ取得」「確認して反映」（要確認のとき） |
 
 ### 4-3 公式サイトからの自動取得
@@ -118,7 +120,9 @@ GitHub Actions（10 分ごと・毎晩）：SkillCorner API（Basic 認証）か
 
 | 項目 | 内容 |
 | --- | --- |
-| きっかけ | ① 管理画面でチーム ID を登録したとき ② 管理者の「今すぐ取得」「SkillCorner から再取得」 ③ 毎晩 03:41（日本時間）に、チーム ID のある全チーム（最後の取得から 20 時間以上たったもの） |
+| きっかけ | ① レポート作成画面でチームを選んだとき（最後の取得から 20 時間以上たち、処理中・要確認でなく、6 時間以内の失敗もないとき） ② 管理者の「今すぐ取得」「SkillCorner から再取得」、候補からの確定 ③ 毎晩 03:41（日本時間）に、SkillCorner のチームが決まった全チーム（最後の取得から 20 時間以上たったもの）と、まだ依頼したことのないチーム（1 晩 10 件まで） |
+| チームの照合 | `skillcorner_team_id` がなければ、契約範囲の全大会（`/competition_editions/?user=true`）のチーム一覧と、チームの英字名・略称・チーム ID を照合する。名前は NFKD 正規化・小文字化・記号除去のうえ語に分け、FC・SC・Club などの語を除く。一致度は「語の Jaccard 係数」と「短い方の語がすべて含まれる割合 × 0.85」の大きい方。最上位が 80% 以上で 2 位と 15 ポイント以上の差があれば自動で決め（同点は直近のシーズンに出ているチームを優先）、そうでなければ「要確認」として上位 8 件の候補を出す。管理者が選んだチームと JSON で入れた ID は照合し直さない |
+| 選び直し | SkillCorner のチームが前回取り込んだチームと違えば、取り込みの前に、前のチームから自動で作った試合を削除し、手入力の試合からは `sc_match_id`・`shapes_auto` を外す |
 | 反映までの時間 | 10〜25 分ほど（GitHub Actions の 10 分ごとの実行） |
 | 取得する範囲 | 契約で使える大会の、終わった試合の新しい順に 15 試合。推定済みの試合（方法の版が同じもの）は取得し直さない |
 | 保持時の推定 | 先発 10 人（GK を除く）の位置を「SkillCorner の役割（LB・RDM など）ごとの平均位置（重み 0.2）」と「保持局面のイベント位置の平均（重み 0.8。前後の広がりを役割の平均位置にそろえる）」で求め、20 の型から「ライン内の前後のばらつき＋ライン数 × 4.0」が最小の型を選ぶ。各ラインの選手を左から順に型の枠に入れる。役割の平均位置は SkillCorner Open Data 20 試合から作った `data/skillcorner-role-prior.json` |
@@ -193,7 +197,7 @@ GitHub Actions（10 分ごと・毎晩）：SkillCorner API（Basic 認証）か
 | --- | --- |
 | 公開の流れ | main への反映 → GitHub Actions：テスト → Firebase の確認と設定（Firestore・Google ログインの確認、ログイン許可ドメインの追加、Web アプリ設定の取得）→ ビルド → Firestore ルールの反映と Firebase Hosting への公開 → GitHub Pages に移転のお知らせを置く |
 | 必要なシークレット | `OPPONENT_FIREBASE_SERVICE_ACCOUNT`（サービスアカウント鍵の JSON の中身）、`OPPONENT_FIREBASE_PROJECT_ID`、`OPPONENT_ADMIN_EMAIL`、`GEMINI_API_KEY`（公式サイトからの自動取得で使う Gemini API のキー。請求先アカウントを紐づけていないプロジェクトで発行する）、`SKILLCORNER_USERNAME`・`SKILLCORNER_PASSWORD`（形の推定） |
-| 推定の処理係 | `.github/workflows/opponent-skillcorner.yml`。10 分ごと（依頼がなければ 1 分ほどで終了）と毎晩。手動実行でチーム ID の検索もできる。シークレット `SKILLCORNER_USERNAME`・`SKILLCORNER_PASSWORD` がなければ何もしない |
+| 推定の処理係 | `.github/workflows/opponent-skillcorner.yml`。10 分ごと（依頼がなければ 1 分ほどで終了）と毎晩。毎晩はまだ照合していないチームも依頼する（`--new-limit`、既定 10 件）。手動実行でチーム ID の検索もできる。シークレット `SKILLCORNER_USERNAME`・`SKILLCORNER_PASSWORD` がなければ何もしない |
 | 自動取得の処理係 | `.github/workflows/opponent-ingest.yml`。5 分ごと（依頼がなければ 1 分ほどで終了）と毎晩。スケジュール実行は main の内容で動く。リポジトリに 60 日間動きがないと GitHub が止める（Actions 画面から再開） |
 | 変数（任意） | `OPPONENT_FIRESTORE_DATABASE_ID`：Firestore のデータベース ID（未設定なら `default`）。`GEMINI_MODEL`：Gemini のモデル名 |
 | テスト | SkillCorner：単体（推定、大会の区分、試合・選手の対応、枠の割り当て、書き込み内容、推定を使った集計とスライド、API クライアント）、セキュリティルール（推定の依頼）、結合テスト（模擬の SkillCorner API）、画面操作（チーム ID の登録 → 取得処理 → 推定入りのプレビュー、推定を使わない設定）。方法の精度は `prototypes/skillcorner/opendata.mjs compare` が本番と同じコードで再現する。単体（集計・取り込み・フォーメーション、自動取得の上書き・退団・要確認の判定、HTML の読み取り、robots.txt、読むページの規則による選択、Gemini の呼び出しと誤りの扱い）、セキュリティルール（取得依頼を含む）、自動取得の結合テスト（模擬のクラブサイト＋生成 AI の代わりの模擬の取り出し役）、画面操作（エミュレーター上で取り込み → PPTX・PDF 出力、公式サイトの登録と状態表示、埋め込み防止、ヘッダー） |
@@ -211,7 +215,7 @@ GitHub Actions（10 分ごと・毎晩）：SkillCorner API（Basic 認証）か
 | 2 | Google スプレッドシートからの入力、Google ドライブの写真の取り込み | 提案済み・未決定 |
 | 3 | 出力した資料を Google ドライブ／スライドに保存 | 提案済み・未決定 |
 
-SkillCorner の推定に伴うデータ構造（実装済み）：`teams.skillcorner_team_id`、推定と確定を分ける `shapes_auto` / `shapes`、`sc_match_id`、大会 `sc-<SkillCorner の大会 ID>`（区分は名前で判定）。取得の依頼（`ingestRequests`）は公式サイトからの自動取得で実装済み。
+SkillCorner の推定に伴うデータ構造（実装済み）：`teams.skillcorner_team_id`（チーム名から自動で照合。`skillcorner_team_name`・`skillcorner_matched_by`・`skillcorner_candidates`）、推定と確定を分ける `shapes_auto` / `shapes`、`sc_match_id`、大会 `sc-<SkillCorner の大会 ID>`（区分は名前で判定）。取得の依頼（`ingestRequests`）は公式サイトからの自動取得で実装済み。
 
 ## 11. 未決事項
 

@@ -3,7 +3,7 @@ import { buildSlides, imageUrls, SLIDE_W } from './slides.js';
 import { renderSlideHTML, FONT } from './render-html.js';
 import { canvasMeasurer } from './text.js';
 import { ImageStore } from './images.js';
-import { listTeams, loadReport as fetchReport, photoDataUrl, requestIngest, watchIngest, getTeam, requestShapes, watchShapes } from './store.js';
+import { listTeams, loadReport as fetchReport, photoDataUrl, requestIngest, watchIngest, getTeam, requestShapes, watchShapes, chooseSkillcornerTeam } from './store.js';
 import { startSession } from './session.js';
 
 const $ = (id) => document.getElementById(id);
@@ -138,25 +138,55 @@ async function watchOfficial(teamId) {
 }
 
 // ---- SkillCorner からの形の推定 ----
-// SkillCorner のチーム ID が登録されたチームは、毎晩と依頼時に GitHub Actions が試合を取得して形を推定する。
-// 取得が終わると、この画面が自動で読み込み直す。
+// チームを選ぶだけで使える（SkillCorner のチーム ID の入力は不要）。前回の取得から 20 時間以上たっていれば（未取得なら）依頼し、
+// GitHub Actions がチーム名から SkillCorner のチームを照合して、試合を取得し形を推定する。終わるとこの画面が自動で読み込み直す。
+// 照合の候補が絞れないときは「要確認」になり、管理者がここで候補から選ぶ。
+const SC_STALE_MS = 20 * 3_600_000;
+const SC_ERROR_RETRY_MS = 6 * 3_600_000;
 let unwatchSc = null;
 let watchedScTeam = null;
+let scTeamDoc = null;
+let scReq = null;
+let scPicking = false;
 const SC_STATE = {
   pending: 'SkillCorner からの取得を待っています（反映まで 10〜25 分ほど）',
   running: 'SkillCorner から取得して形を推定しています…',
 };
 
-function showSkillcorner(req, team) {
+function showSkillcorner(req = scReq, team = scTeamDoc) {
   const el = $('sc-status');
   const status = req?.status;
+  const busy = status === 'pending' || status === 'running';
+  const isAdmin = myRole === 'admin';
   el.classList.toggle('error', status === 'error');
-  el.classList.toggle('busy', status === 'pending' || status === 'running');
-  if (status === 'pending' || status === 'running') el.textContent = SC_STATE[status];
-  else if (status === 'error') el.textContent = `SkillCorner からの取得に失敗しました：${req.message || ''}`;
-  else if (team?.skillcorner_fetched_at) el.textContent = `SkillCorner の推定：${fmt(team.skillcorner_fetched_at)} に更新${req?.message ? `（${req.message}）` : ''}`;
+  el.classList.toggle('busy', busy);
+  const who = team?.skillcorner_team_name
+    ? `${team.skillcorner_team_name}（${team.skillcorner_matched_by === 'admin' ? '管理者が選択' : team.skillcorner_matched_by === 'auto' ? 'チーム名から自動で照合' : 'ID を登録'}）`
+    : team?.skillcorner_team_id ? `ID ${team.skillcorner_team_id}` : '';
+  if (busy) el.textContent = SC_STATE[status];
+  else if (status === 'review') {
+    el.textContent = isAdmin
+      ? `${req.message || 'SkillCorner のチームを自動で決められませんでした'}。候補から選んでください`
+      : 'SkillCorner のチームを自動で決められませんでした（管理者が候補から選ぶと取得されます）';
+  } else if (status === 'error') el.textContent = `SkillCorner からの取得に失敗しました：${req.message || ''}`;
+  else if (team?.skillcorner_fetched_at) el.textContent = `SkillCorner の推定：${who ? `${who}、` : ''}${fmt(team.skillcorner_fetched_at)} に更新${req?.message ? `（${req.message}）` : ''}`;
   else el.textContent = 'SkillCorner からはまだ取得していません';
-  $('btn-sc').hidden = myRole !== 'admin' || status === 'pending' || status === 'running';
+
+  // 管理者：候補から選ぶ（要確認のとき、または「変更」を押したとき）
+  const candidates = (req?.candidates?.length ? req.candidates : team?.skillcorner_candidates) || [];
+  const picking = isAdmin && !busy && (status === 'review' || scPicking);
+  $('sc-pick').hidden = !picking;
+  if (picking) {
+    const sel = $('sc-candidates');
+    sel.replaceChildren(...candidates.map((c) => Object.assign(document.createElement('option'), {
+      value: String(c.id), textContent: `${c.name}（一致度 ${Math.round((c.score ?? 0) * 100)}%）`,
+    })));
+    if (status !== 'review') sel.appendChild(Object.assign(document.createElement('option'), { value: '', textContent: 'チーム名から自動で照合し直す' }));
+    if (team?.skillcorner_team_id && candidates.some((c) => c.id === team.skillcorner_team_id)) sel.value = String(team.skillcorner_team_id);
+    $('btn-sc-pick').disabled = !sel.options.length;
+  }
+  $('btn-sc').hidden = !isAdmin || busy || status === 'review';
+  $('btn-sc-change').hidden = !isAdmin || busy || picking || !team?.skillcorner_team_id;
 }
 
 async function watchSkillcorner(teamId) {
@@ -164,27 +194,37 @@ async function watchSkillcorner(teamId) {
   unwatchSc?.();
   unwatchSc = null;
   watchedScTeam = teamId;
+  scPicking = false;
+  scReq = null;
   const team = await getTeam(teamId).catch(() => null);
   if (watchedScTeam !== teamId) return;
-  $('sc-box').hidden = !team?.skillcorner_team_id;
-  if (!team?.skillcorner_team_id) return;
+  scTeamDoc = team;
+  $('sc-box').hidden = !team;
+  if (!team) return;
   let first = true;
   let last = null;
-  let current = team;
   unwatchSc = watchShapes(teamId, async (req) => {
     const finished = req?.finished_at?.toMillis?.() ?? null;
     if (first) {
       first = false;
       last = finished;
-    } else if (finished && finished !== last && req.status === 'done') {
+      // 古ければ（未取得なら）自動で依頼する。10 分以内に別の人が依頼していればルールで拒否される（そのまま現状を表示）
+      const fetched = team.skillcorner_fetched_at?.toMillis?.() ?? 0;
+      const waiting = req && ['pending', 'running', 'review'].includes(req.status);
+      const recentError = req?.status === 'error' && finished && Date.now() - finished < SC_ERROR_RETRY_MS;
+      if (!waiting && !recentError && Date.now() - fetched > SC_STALE_MS) requestShapes(teamId).catch(() => {});
+    } else if (finished && finished !== last && ['done', 'review'].includes(req.status)) {
       last = finished;
-      current = (await getTeam(teamId).catch(() => null)) || current;
-      if (watchedScTeam === teamId && $('team').value === teamId) {
+      scTeamDoc = (await getTeam(teamId).catch(() => null)) || scTeamDoc;
+      if (req.status === 'done' && watchedScTeam === teamId && $('team').value === teamId) {
         setStatus('SkillCorner の推定を反映して読み込み直しています…');
         await loadReport();
       }
     }
-    if (watchedScTeam === teamId) showSkillcorner(req, current);
+    if (watchedScTeam === teamId) {
+      scReq = req;
+      showSkillcorner();
+    }
   }, () => { $('sc-box').hidden = true; });
 }
 
@@ -267,11 +307,23 @@ async function init({ role }) {
       setStatus(e.code === 'permission-denied' ? '少し時間をおいてから再取得してください（同じチームは 10 分に 1 回まで）' : e.message, true);
     }
   });
-  $('btn-sc').addEventListener('click', async () => {
+  const scError = (e) => setStatus(e.code === 'permission-denied' ? '少し時間をおいてから再取得してください（同じチームは 10 分に 1 回まで）' : e.message, true);
+  $('btn-sc').addEventListener('click', () => requestShapes($('team').value).catch(scError));
+  $('btn-sc-change').addEventListener('click', () => {
+    scPicking = true;
+    showSkillcorner();
+  });
+  $('btn-sc-pick').addEventListener('click', async () => {
+    const sel = $('sc-candidates');
+    const candidates = (scReq?.candidates?.length ? scReq.candidates : scTeamDoc?.skillcorner_candidates) || [];
+    const cand = sel.value ? candidates.find((c) => String(c.id) === sel.value) : null;
+    scPicking = false;
     try {
-      await requestShapes($('team').value);
+      await chooseSkillcornerTeam($('team').value, cand);
+      scTeamDoc = (await getTeam($('team').value).catch(() => null)) || scTeamDoc;
+      showSkillcorner();
     } catch (e) {
-      setStatus(e.code === 'permission-denied' ? '少し時間をおいてから再取得してください（同じチームは 10 分に 1 回まで）' : e.message, true);
+      scError(e);
     }
   });
   $('asOf').value = localToday();

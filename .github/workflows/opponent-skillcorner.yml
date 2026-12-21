@@ -2,7 +2,8 @@ name: Opponent report — SkillCorner shapes (worker)
 
 # SkillCorner API から対戦相手の試合を取得し、保持時・非保持時の形を推定して Firestore に登録する処理係。
 # - 10 分ごと：画面からの依頼（shapeRequests の status が pending）があれば処理する。依頼がなければ 1 分ほどで終わる。
-# - 毎晩 03:41（日本時間）：SkillCorner のチーム ID が登録されたチームすべての依頼を作って処理する（新しい試合だけ計算）。
+# - 毎晩 03:41（日本時間）：SkillCorner のチームが決まったチームすべてと、まだ照合していないチーム（1 晩 10 件まで）の依頼を作って処理する（新しい試合だけ計算）。
+#   チーム ID の登録は不要：処理係が契約範囲の大会のチーム一覧とチーム名を照合して決める（決めきれなければ要確認にして候補を出す）。
 # - 手動実行（Run workflow）：search にチーム名の一部を入れると、SkillCorner のチーム ID を検索して Summary に出す。
 # SkillCorner の認証はシークレット SKILLCORNER_USERNAME・SKILLCORNER_PASSWORD（クラウドの Claude からは skillcorner.com に届かないため、ここで呼ぶ）。
 # スケジュール実行は main ブランチの内容で動く。

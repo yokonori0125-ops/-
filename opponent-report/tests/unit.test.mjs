@@ -337,3 +337,34 @@ test('Gemini の取り出し役：無料枠の上限・途中停止・拒否を�
   assert.equal(extractorFromEnv({ ANTHROPIC_API_KEY: 'a' }).provider, 'claude');
   assert.equal(extractorFromEnv({}), null);
 });
+
+// ---- SkillCorner のチームの自動照合 ----
+import { resolveTeam, nameScore, contractedTeams } from '../src/skillcorner/resolve.mjs';
+
+test('SkillCorner：チーム名の照合（英字名・ID から自動で決め、紛らわしいときは候補を返す）', () => {
+  const cands = [{ id: 1, name: 'Kyoto Sanga FC' }, { id: 2, name: 'Kyoto Sangyo University' }, { id: 3, name: 'Ulsan HD FC' }, { id: 4, name: 'Shanghai Port FC' }, { id: 5, name: 'Shanghai Shenhua FC' }, { id: 6, name: 'Johor Darul Ta\'zim FC' }];
+  assert.equal(resolveTeam({ id: 'kyoto-sanga', name_ja: '京都サンガF.C.', name_en: 'Kyoto Sanga F.C.' }, cands).team.id, 1);
+  assert.equal(resolveTeam({ id: 'ulsan-hd', name_ja: '蔚山HD' }, cands).team.id, 3, 'チーム ID だけでも決まる');
+  assert.equal(resolveTeam({ id: 'shanghai-port', name_ja: '上海海港', name_en: 'Shanghai Port' }, cands).team.id, 4);
+  assert.equal(resolveTeam({ id: 'jdt', name_ja: 'ジョホール', name_en: 'Johor Darul Tazim' }, cands).team.id, 6, '記号・アクセントの違いは無視');
+  const amb = resolveTeam({ id: 'shanghai', name_ja: '上海' }, cands);
+  assert.equal(amb.status, 'ambiguous');
+  assert.deepEqual(amb.candidates.slice(0, 2).map((c) => c.id).sort(), [4, 5]);
+  const none = resolveTeam({ id: 't1', name_ja: '全北現代' }, cands);
+  assert.equal(none.status, 'none');
+  assert.deepEqual(none.candidates, []);
+  assert.ok(nameScore('Kyoto Sanga', 'Kyoto Sangyo University') < 0.5);
+  // 同点なら直近のシーズンに出ているチームを先に
+  const tie = resolveTeam({ id: 'x', name_ja: 'x', name_en: 'Twin City' }, [{ id: 7, name: 'Twin City United', recent: false }, { id: 8, name: 'Twin City Athletic', recent: true }]);
+  assert.equal(tie.candidates[0].id, 8);
+});
+
+test('SkillCorner：契約している大会のチームを集める（重複をまとめ、直近のシーズンに出ているかを付ける）', async () => {
+  const api = {
+    getAll: async (path, p) => (path === '/competition_editions/'
+      ? [{ id: 1, season: { start_year: 2024, end_year: 2024 } }, { id: 2, season: { start_year: 2026, end_year: 2026 } }]
+      : { 1: [{ id: 10, name: 'Old FC' }, { id: 11, name: 'Both FC' }], 2: [{ id: 11, name: 'Both FC' }, { id: 12, name: 'New FC' }] }[p.competition_edition]),
+  };
+  const teams = await contractedTeams(api);
+  assert.deepEqual(teams.map((t) => [t.id, t.recent]).sort(), [[10, false], [11, true], [12, true]]);
+});

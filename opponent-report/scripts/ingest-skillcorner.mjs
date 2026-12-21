@@ -1,13 +1,16 @@
 // SkillCorner API から対戦相手の試合を取得し、保持時・非保持時の形を推定して Firestore に登録する（GitHub Actions から実行）。
+// SkillCorner のチーム ID の入力は要らない：まだ決まっていないチームは、チーム名（英字名・略称・ID）と契約している大会のチーム名を
+// 突き合わせて自動で決める（src/skillcorner/resolve.mjs）。候補が絞れないときは「要確認」にして候補を返し、管理者が画面で選ぶ。
 //
 //   node scripts/ingest-skillcorner.mjs --project <ID> [--database <ID>] --check [--refresh-stale]
 //       処理待ちの件数を数える（GITHUB_OUTPUT があれば pending=<件数> を書く）。
-//       --refresh-stale：SkillCorner のチーム ID が登録され、最後の取得から 20 時間以上たったチームの取得依頼を作る（毎晩）。
+//       --refresh-stale：SkillCorner のチームが決まっていて最後の取得から 20 時間以上たったチームと、
+//       まだ一度も依頼していないチーム（最大 --new-limit 件、既定 10）の取得依頼を作る（毎晩）。
 //       30 分以上「取得中」のままの依頼は、中断したとみなして失敗にする。
 //   node scripts/ingest-skillcorner.mjs --project <ID> [--database <ID>] --process [--limit 3] [--matches 15]
 //       処理待ちの依頼（shapeRequests/{チーム ID} の status が pending）を処理する。1 チームにつき直近 --matches 試合。
 //   node scripts/ingest-skillcorner.mjs --search <チーム名の一部>
-//       SkillCorner のチーム ID を探す（結果は標準出力と、GitHub Actions の実行結果の Summary に出す）。Firebase は使わない。
+//       SkillCorner のチーム ID を探す（確認用。結果は標準出力と、GitHub Actions の実行結果の Summary に出す）。Firebase は使わない。
 //
 // 認証：GOOGLE_APPLICATION_CREDENTIALS（Firebase）、SKILLCORNER_USERNAME・SKILLCORNER_PASSWORD（SkillCorner API の Basic 認証）。
 // テスト用（エミュレーター接続時だけ有効）：環境変数 SKILLCORNER_API_BASE（模擬の API）。
@@ -19,6 +22,7 @@ import { ID_RE } from '../src/shared/import.js';
 import { createClient } from '../src/skillcorner/api.mjs';
 import { METHOD_VERSION, parseCsv, rolePriorFromJson } from '../src/skillcorner/estimate.mjs';
 import { competitionFor, estimateMatch, linkMatch, matchView, matchWrite, playerMatcher } from '../src/skillcorner/plan.mjs';
+import { contractedTeams, resolveTeam } from '../src/skillcorner/resolve.mjs';
 
 const args = process.argv.slice(2);
 const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
@@ -28,8 +32,10 @@ const databaseId = opt('--database') || process.env.FIRESTORE_DATABASE_ID || '(d
 const emulator = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
 const limitN = Number(opt('--limit') || 3);
 const matchesN = Math.max(1, Math.min(40, Number(opt('--matches') || 15)));
+const newLimit = Number(opt('--new-limit') || 10);
 const STALE_HOURS = 20;
 const RUNNING_TIMEOUT_MIN = 30;
+let candidateCache = null; // 契約範囲のチーム一覧（1 回の実行で 1 度だけ取る）
 const log = (s) => console.log(s);
 const runUrl = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : null;
 
@@ -78,10 +84,19 @@ async function check() {
     }
   }
   if (has('--refresh-stale')) {
-    const teams = await db.collection('teams').where('skillcorner_team_id', '>', 0).get();
+    const [teams, reqs] = await Promise.all([db.collection('teams').get(), db.collection('shapeRequests').get()]);
+    const requested = new Set(reqs.docs.map((d) => d.id));
+    let fresh = 0;
     for (const t of teams.docs) {
-      const fetched = t.get('skillcorner_fetched_at')?.toMillis?.() ?? 0;
-      if (now - fetched < STALE_HOURS * 3_600_000) continue;
+      const scId = t.get('skillcorner_team_id');
+      if (Number.isInteger(scId) && scId > 0) {
+        const fetched = t.get('skillcorner_fetched_at')?.toMillis?.() ?? 0;
+        if (now - fetched < STALE_HOURS * 3_600_000) continue;
+      } else {
+        // SkillCorner のチームがまだ決まっていないチーム：一度も依頼していなければ依頼する（要確認・失敗のものは画面か管理者の操作を待つ）
+        if (requested.has(t.id) || fresh >= newLimit) continue;
+        fresh += 1;
+      }
       const ref = db.collection('shapeRequests').doc(t.id);
       const created = await db.runTransaction(async (tx) => {
         const cur = await tx.get(ref);
@@ -107,7 +122,7 @@ async function processPending() {
     const claimed = await db.runTransaction(async (tx) => {
       const cur = await tx.get(d.ref);
       if (!cur.exists || cur.get('status') !== 'pending') return null;
-      tx.set(d.ref, { status: 'running', started_at: FieldValue.serverTimestamp(), message: 'SkillCorner から取得しています', run_url: runUrl }, { merge: true });
+      tx.set(d.ref, { status: 'running', started_at: FieldValue.serverTimestamp(), message: 'SkillCorner から取得しています', run_url: runUrl, candidates: FieldValue.delete() }, { merge: true });
       return cur.data();
     });
     if (!claimed) continue;
@@ -131,8 +146,38 @@ async function ingestTeam(teamId, prior) {
   const teamRef = db.collection('teams').doc(teamId);
   const teamSnap = await teamRef.get();
   if (!teamSnap.exists) throw new Error('チームが登録されていません');
-  const scTeamId = teamSnap.get('skillcorner_team_id');
-  if (!Number.isInteger(scTeamId) || scTeamId <= 0) throw new Error('SkillCorner のチーム ID が登録されていません（データ管理画面で登録してください）');
+  let scTeamId = teamSnap.get('skillcorner_team_id');
+  let resolvedNote = '';
+  if (!Number.isInteger(scTeamId) || scTeamId <= 0) {
+    // 0. SkillCorner のチームをチーム名から決める
+    const r = resolveTeam({ id: teamId, ...teamSnap.data() }, await candidates());
+    if (r.status !== 'matched') {
+      await teamRef.set({ skillcorner_status: 'review', skillcorner_candidates: r.candidates }, { merge: true });
+      log(`要確認: ${r.reason}`);
+      return { status: 'review', message: `SkillCorner のチームを自動で決められませんでした：${r.reason}`, candidates: r.candidates };
+    }
+    scTeamId = r.team.id;
+    await teamRef.set({ skillcorner_team_id: scTeamId, skillcorner_team_name: r.team.name, skillcorner_matched_by: 'auto', skillcorner_candidates: r.candidates }, { merge: true });
+    resolvedNote = `SkillCorner のチームを「${r.team.name}」（一致度 ${Math.round(r.team.score * 100)}%）に自動で決めました。`;
+    log(resolvedNote);
+  }
+
+  // 前回と違う SkillCorner のチームが選ばれた（管理者の選び直し）：前のチームの試合として自動で作った試合を消し、
+  // 手入力の試合に足した推定を外す
+  const prevScTeam = teamSnap.get('skillcorner_ingested_team_id');
+  let removed = 0;
+  if (Number.isInteger(prevScTeam) && prevScTeam !== scTeamId) {
+    const batch = db.batch();
+    for (const m of (await teamRef.collection('matches').where('sc_match_id', '>', 0).get()).docs.map((x) => x.data())) {
+      const ref = teamRef.collection('matches').doc(m.id);
+      if (m.auto?.created && m.auto?.source === 'skillcorner') batch.delete(ref);
+      else batch.update(ref, { sc_match_id: FieldValue.delete(), shapes_auto: FieldValue.delete() });
+      removed += 1;
+    }
+    batch.set(teamRef, { skillcorner_ingested_team_id: scTeamId, skillcorner_fetched_at: FieldValue.delete() }, { merge: true });
+    await batch.commit();
+    log(`前の SkillCorner のチーム（${prevScTeam}）の試合 ${removed} 件を片付けました`);
+  }
 
   // 1. SkillCorner の試合一覧（契約で使える大会だけ）。終わった試合の新しい順に
   const list = (await api.getAll('/matches/', { team: scTeamId, user: true }))
@@ -210,9 +255,16 @@ async function ingestTeam(teamId, prior) {
   }
   if (summary.unmapped) warnings.push(`選手名簿と対応しなかった選手が延べ ${summary.unmapped} 人います（図には SkillCorner の表記名を出します。公式サイトからの取得や JSON で選手を登録すると対応します）`);
 
-  await teamRef.set({ skillcorner_fetched_at: FieldValue.serverTimestamp(), skillcorner_status: 'done' }, { merge: true });
-  const message = summary.matches
+  await teamRef.set({ skillcorner_fetched_at: FieldValue.serverTimestamp(), skillcorner_status: 'done', skillcorner_ingested_team_id: scTeamId }, { merge: true });
+  if (removed) warnings.unshift(`SkillCorner のチームが変わったため、前のチームの試合 ${removed} 件を片付けました`);
+  const message = resolvedNote + (summary.matches
     ? `${summary.matches} 試合を取り込みました（形の推定：保持時 ${summary.in_possession}、非保持時 ${summary.out_of_possession}。新規の試合 ${summary.created}、既存の試合に追加 ${summary.linked}${summary.reused ? `、推定済み ${summary.reused}` : ''}）`
-    : `新しい試合はありません（推定済み ${summary.reused} 試合）`;
+    : `新しい試合はありません（推定済み ${summary.reused} 試合）`);
   return { status: 'done', message, warnings: warnings.slice(0, 40), summary };
+}
+
+/** 契約している大会のチーム（1 回の実行で 1 度だけ読む） */
+async function candidates() {
+  candidateCache ||= contractedTeams(api).catch((e) => { candidateCache = null; throw e; });
+  return candidateCache;
 }

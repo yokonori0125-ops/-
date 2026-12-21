@@ -84,6 +84,17 @@ export function makeEvents(match, { structures = { 442: 30, 541: 12, 4141: 6 }, 
   return [COLS.join(','), ...rows.map((r, i) => COLS.map((c) => esc(c === 'index' ? i : c === 'match_id' ? match.id : r[c])).join(','))].join('\r\n') + '\r\n';
 }
 
+// 契約している大会と、そこに出ているチーム（チーム名からの自動照合用）。Twin City の 2 チームは名前だけでは決められない
+export const EDITIONS = [
+  { id: 5001, name: 'AFC - Champions League - 2025/2026', competition: { id: 77, area: 'AFC', name: 'Champions League' }, season: { id: 1, name: '2025/2026', start_year: 2025, end_year: 2026 } },
+  { id: 6001, name: 'KOR - K League 1 - 2026', competition: { id: 88, area: 'KOR', name: 'K League 1' }, season: { id: 2, name: '2026', start_year: 2026, end_year: 2026 } },
+];
+export const TWIN = [950, 951];
+const EDITION_TEAMS = {
+  5001: [{ id: TEAM, name: 'Test Club FC' }, { id: 901, name: 'Opp A FC' }],
+  6001: [{ id: TEAM, name: 'Test Club FC' }, { id: TWIN[0], name: 'Twin City United' }, { id: TWIN[1], name: 'Twin City Athletic' }],
+};
+
 /** 模擬の API サーバー。matches: makeMatch() の配列。noEvents: イベントを返さない試合 ID */
 export async function startMockApi({ matches, noEvents = [], eventOptions = {} }) {
   const calls = [];
@@ -92,6 +103,8 @@ export async function startMockApi({ matches, noEvents = [], eventOptions = {} }
     calls.push(u.pathname);
     const json = (code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
     if (req.headers.authorization !== `Basic ${Buffer.from(`${USER}:${PASS}`).toString('base64')}`) return json(401, { detail: 'auth' });
+    if (u.pathname === '/competition_editions/') return json(200, { results: EDITIONS, next: null });
+    if (u.pathname === '/teams/' && u.searchParams.has('competition_edition')) return json(200, { results: EDITION_TEAMS[u.searchParams.get('competition_edition')] || [], next: null });
     if (u.pathname === '/teams/') return json(200, { results: [{ id: TEAM, name: 'Test Club FC', short_name: 'Test Club' }].filter((t) => t.name.toLowerCase().includes((u.searchParams.get('search') || '').toLowerCase())), next: null });
     if (u.pathname === '/matches/') {
       if (Number(u.searchParams.get('team')) !== TEAM) return json(200, { results: [], next: null });
