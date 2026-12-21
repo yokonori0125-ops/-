@@ -6,6 +6,7 @@ import {
   listShapeRequests, requestShapes, chooseSkillcornerTeam,
 } from './store.js';
 import { ID_RE } from '../shared/import.js';
+import { matchPhotos, MATCH_LABEL } from '../shared/photo-match.js';
 
 const $ = (id) => document.getElementById(id);
 const ROLE = { manager: '監督', coach: 'コーチ', staff: 'スタッフ', player: '選手' };
@@ -13,6 +14,8 @@ const MEMBER_ROLE = { admin: '管理者', viewer: '閲覧' };
 const INGEST = { pending: '処理待ち', running: '取得中', done: '完了', review: '要確認', error: '失敗' };
 const fmt = (ts) => (ts?.toDate ? ts.toDate().toLocaleString('ja-JP', { dateStyle: 'short', timeStyle: 'short' }) : '');
 let me;
+let roster = []; // 選んでいるチームの所属者（顔写真の一括登録の照合に使う）
+let photoPlan = null; // { files: File[], rows, urls }
 
 function status(id, text, error = false) {
   $(id).textContent = text;
@@ -173,8 +176,8 @@ async function loadPeople() {
   const team = $('team').value;
   const body = $('people');
   body.replaceChildren();
-  if (!team) { status('people-status', 'チームがありません。JSON を投入してください'); return; }
-  const roster = await listRoster(team);
+  if (!team) { roster = []; status('people-status', 'チームがありません。JSON を投入してください'); return; }
+  roster = await listRoster(team);
   for (const r of roster) {
     const p = r.person;
     const tr = document.createElement('tr');
@@ -199,6 +202,94 @@ async function loadPeople() {
     body.appendChild(tr);
   }
   status('people-status', `${roster.length} 人`);
+}
+
+// ---- 顔写真のフォルダ一括登録 ----
+
+function personLabel(r) {
+  return `${ROLE[r.role]}${r.role === 'player' && r.squad_number != null ? ` ${r.squad_number}` : ''}　${r.person.name_ja}`;
+}
+
+/** 選んだファイルを今のチームの所属者と照合し、確認用の一覧を出す */
+function planPhotos(fileList) {
+  const files = [...fileList];
+  for (const u of photoPlan?.urls || []) URL.revokeObjectURL(u);
+  const { rows, ignored } = matchPhotos(files.map((f) => ({ name: f.name, path: f.webkitRelativePath || f.name })), roster);
+  photoPlan = { files, rows, urls: [] };
+  const body = $('photo-plan');
+  body.replaceChildren();
+  for (const row of rows) {
+    const tr = document.createElement('tr');
+    tr.className = row.personId ? '' : 'unmatched';
+    const img = document.createElement('img');
+    img.alt = '';
+    const url = URL.createObjectURL(files[row.index]);
+    photoPlan.urls.push(url);
+    img.src = url;
+    const sel = document.createElement('select');
+    sel.setAttribute('aria-label', `${row.file} の登録先`);
+    sel.append(Object.assign(document.createElement('option'), { value: '', textContent: '登録しない' }));
+    for (const r of roster) {
+      const label = personLabel(r) + (r.person.photo_key ? '（写真あり・置き換え）' : '');
+      sel.append(Object.assign(document.createElement('option'), { value: r.person.id, textContent: label }));
+    }
+    sel.value = row.personId || '';
+    const how = cell(row.personId ? MATCH_LABEL[row.by] : (row.note || ''));
+    const result = cell('');
+    result.className = 'result';
+    sel.addEventListener('change', () => {
+      row.personId = sel.value || null;
+      row.by = sel.value ? 'manual' : null;
+      how.textContent = row.personId ? MATCH_LABEL.manual : '登録しない';
+      tr.className = row.personId ? '' : 'unmatched';
+      updatePhotoSummary();
+    });
+    row.result = result;
+    tr.append(cell(img), cell(row.file, 'mono'), cell(sel), how, result);
+    body.appendChild(tr);
+  }
+  $('photo-plan-table').hidden = !rows.length;
+  photoPlan.ignored = ignored;
+  updatePhotoSummary();
+}
+
+function updatePhotoSummary() {
+  if (!photoPlan) return;
+  const targets = photoPlan.rows.filter((r) => r.personId);
+  const dup = targets.length - new Set(targets.map((r) => r.personId)).size;
+  const parts = [`写真 ${photoPlan.rows.length} 枚のうち ${targets.length} 枚を登録します`];
+  if (photoPlan.rows.length - targets.length) parts.push(`${photoPlan.rows.length - targets.length} 枚は登録しません（登録先を選ぶと登録できます）`);
+  if (photoPlan.ignored?.length) parts.push(`画像以外の ${photoPlan.ignored.length} 件は対象外`);
+  if (dup) parts.push('同じ人に 2 枚以上を選んでいます。1 人 1 枚にしてください');
+  if (!roster.length) parts.push('このチームには所属者がいません。先に JSON を投入してください');
+  status('photo-bulk-status', parts.join('。'), !!dup);
+  $('btn-photo-bulk').disabled = !targets.length || !!dup;
+}
+
+async function registerPhotos() {
+  if (!photoPlan) return;
+  const targets = photoPlan.rows.filter((r) => r.personId);
+  const names = new Map(roster.map((r) => [r.person.id, r.person.name_ja]));
+  $('btn-photo-bulk').disabled = true;
+  let ok = 0;
+  const failed = [];
+  for (const [i, row] of targets.entries()) {
+    status('photo-bulk-status', `登録しています… ${i + 1} / ${targets.length}`);
+    try {
+      await uploadImage('person', row.personId, photoPlan.files[row.index]);
+      row.result.textContent = '登録しました';
+      row.result.classList.remove('error');
+      ok += 1;
+    } catch (e) {
+      row.result.textContent = e.message;
+      row.result.classList.add('error');
+      failed.push(`${names.get(row.personId) || row.personId}（${row.file}）：${e.message}`);
+    }
+  }
+  await loadPeople().catch((e) => status('people-status', e.message, true));
+  // 結果は一覧に残す。同じ写真をもう一度登録しないよう、ボタンは次にファイルを選ぶまで押せない
+  status('photo-bulk-status', `${ok} 人の写真を登録しました${failed.length ? `。${failed.length} 枚は失敗しました：${failed.join('、')}` : ''}`, !!failed.length);
+  for (const s of $('photo-plan').querySelectorAll('select')) s.disabled = true;
 }
 
 async function init({ user }) {
@@ -293,7 +384,17 @@ async function init({ user }) {
   });
 
 
-  $('team').addEventListener('change', loadPeople);
+  // チームを変えたら、選んでいる写真をそのチームの所属者と照合し直す
+  $('team').addEventListener('change', () => loadPeople().then(() => { if (photoPlan) planPhotos(photoPlan.files); }));
+  for (const id of ['photo-folder', 'photo-files']) {
+    $(id).addEventListener('change', () => {
+      const files = $(id).files;
+      if (!files?.length) return;
+      $(id === 'photo-folder' ? 'photo-files' : 'photo-folder').value = '';
+      planPhotos(files);
+    });
+  }
+  $('btn-photo-bulk').addEventListener('click', () => registerPhotos().catch((e) => status('photo-bulk-status', e.message, true)));
   await Promise.all([
     loadOfficial().catch((e) => status('official-status', e.message, true)),
     loadSkillcorner().catch((e) => status('sc-status', e.message, true)),

@@ -3,7 +3,8 @@
 // 起動しておく（npm run test:all がまとめて行う）。
 //   node tests/e2e.mjs [出力先フォルダ]
 import { createRequire } from 'node:module';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -100,6 +101,38 @@ async function signIn(page, url, email) {
   const row = page.locator('#people tr', { hasText: 'mgr-benavides' });
   await row.locator('input[type=file]').setInputFiles(resolve(root, 'data/demo-images/mgr-benavides.png'));
   await page.waitForFunction(() => document.querySelector('#people-status').textContent.includes('写真を登録しました'));
+  // 顔写真のフォルダ一括登録：ファイル名（人物 ID・氏名・背番号）から登録先を決め、確認して登録する
+  {
+    const dir = mkdtempSync(resolve(tmpdir(), 'photos-'));
+    mkdirSync(resolve(dir, 'squad'));
+    const src = (id) => resolve(root, `data/demo-images/${id}.png`);
+    copyFileSync(src('p-ogawa'), resolve(dir, 'p-ogawa.png')); // 人物 ID
+    copyFileSync(src('p-nakano'), resolve(dir, '中野 拓真.png')); // 氏名
+    copyFileSync(src('p-silva'), resolve(dir, 'squad/04.png')); // 背番号（サブフォルダ）
+    copyFileSync(src('p-mori'), resolve(dir, 'unknown.png')); // 決まらない → 手で選ぶ
+    writeFileSync(resolve(dir, 'memo.txt'), 'not an image');
+    await page.setInputFiles('#photo-folder', dir);
+    await page.waitForFunction(() => document.querySelectorAll('#photo-plan tr').length === 4);
+    const st = await page.textContent('#photo-bulk-status');
+    assert.match(st, /写真 4 枚のうち 3 枚を登録します/, st);
+    assert.match(st, /画像以外の 1 件は対象外/, st);
+    const unknown = page.locator('#photo-plan tr', { hasText: 'unknown.png' });
+    assert.equal(await unknown.locator('select').inputValue(), '');
+    await unknown.locator('select').selectOption('p-mori');
+    assert.match(await page.textContent('#photo-bulk-status'), /4 枚のうち 4 枚/);
+    const ids = ['p-ogawa', 'p-nakano', 'p-silva', 'p-mori'];
+    const before = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, (await adb.doc(`people/${id}`).get()).data().photo_key])));
+    await page.click('#btn-photo-bulk');
+    await page.waitForFunction(() => /人の写真を登録しました|失敗/.test(document.querySelector('#photo-bulk-status').textContent), null, { timeout: 60_000 });
+    assert.match(await page.textContent('#photo-bulk-status'), /^4 人の写真を登録しました$/);
+    assert.equal(await page.isDisabled('#btn-photo-bulk'), true, '登録後は同じ写真を二重に登録できない');
+    for (const id of ids) {
+      const p = (await adb.doc(`people/${id}`).get()).data();
+      assert.match(p.photo_key || '', new RegExp(`^p_${id}_`), id);
+      assert.notEqual(p.photo_key, before[id], `${id} の写真が置き換わる`);
+      assert.ok((await adb.doc(`photos/${p.photo_key}`).get()).exists, id);
+    }
+  }
   // メンバー追加
   await page.fill('#member-email', 'Viewer@Example.com');
   await page.selectOption('#member-role', 'viewer');

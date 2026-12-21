@@ -65,3 +65,8 @@ button.link { background: none; border: 0; padding: 0; color: #c9d4e3; text-deco
 .sc-pick { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
 .sc-pick select { flex: 1; min-width: 0; }
 .official button.link + button.link { margin-left: 10px; }
+.bulk { margin: 12px 0 16px; padding: 12px; border: 1px dashed var(--line); border-radius: 6px; }
+.bulk h3 { margin: 0 0 4px; font-size: 14px; }
+.bulk code { font-size: 12px; background: var(--bg); padding: 0 3px; border-radius: 3px; }
+.bulk select { max-width: 260px; }
+tr.unmatched td { color: var(--sub); }
