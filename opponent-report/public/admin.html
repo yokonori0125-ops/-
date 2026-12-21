@@ -98,6 +98,25 @@
           <input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp">
         </label>
       </div>
+      <div class="bulk">
+        <h3>顔写真をフォルダから一括登録</h3>
+        <p class="status">パソコンの写真フォルダを選ぶと、ファイル名から上のチームの監督・コーチ・スタッフ・選手を決めて、確認のうえまとめて登録します。登録した写真はレポート（監督の紹介、ピッチ図の選手、付録の一覧）に使われ、公式サイトからの自動取得では上書きされません。<br>
+        ファイル名の付け方：人物 ID（例 <code>p-takeuchi.jpg</code>）、氏名（例 <code>竹内翔.jpg</code>・<code>Sho Takeuchi.png</code>）、背番号（例 <code>7.jpg</code>・<code>07_竹内翔.jpg</code>）、監督は <code>監督.jpg</code> でも可。JPEG / PNG / WebP。縦 4:5・400×500px 以上を推奨（自動で縮小）。</p>
+        <div class="row">
+          <label>写真のフォルダ
+            <input type="file" id="photo-folder" webkitdirectory multiple>
+          </label>
+          <label>または写真ファイル（複数選択可）
+            <input type="file" id="photo-files" accept="image/jpeg,image/png,image/webp" multiple>
+          </label>
+          <button type="button" id="btn-photo-bulk" class="primary" disabled>一括登録する</button>
+        </div>
+        <p id="photo-bulk-status" class="status" role="status"></p>
+        <table class="list" id="photo-plan-table" hidden>
+          <thead><tr><th>写真</th><th>ファイル</th><th>登録先</th><th>決め方</th><th>結果</th></tr></thead>
+          <tbody id="photo-plan"></tbody>
+        </table>
+      </div>
       <p id="people-status" class="status"></p>
       <table class="list">
         <thead><tr><th>写真</th><th>区分</th><th>背番号</th><th>氏名</th><th>ID</th><th>写真を登録（JPEG / PNG / WebP。自動で縮小）</th></tr></thead>

@@ -368,3 +368,79 @@ test('SkillCorner：契約している大会のチームを集める（重複を
   const teams = await contractedTeams(api);
   assert.deepEqual(teams.map((t) => [t.id, t.recent]).sort(), [[10, false], [11, true], [12, true]]);
 });
+
+// ---- 顔写真のフォルダ一括登録：ファイル名から所属者を決める ----
+import { matchPhotos, normKey } from '../src/shared/photo-match.js';
+
+const photoRoster = [
+  { role: 'manager', person: { id: 'mgr-benavides', name_ja: 'ルーカス・ベナビデス', name_en: 'Lucas Benavides' } },
+  { role: 'coach', person: { id: 'coach-ishida', name_ja: '石田 健吾', name_en: 'Kengo Ishida' } },
+  { role: 'player', squad_number: 1, person: { id: 'p-takeuchi', name_ja: '竹内 翔', name_en: 'Sho Takeuchi' } },
+  { role: 'player', squad_number: 7, person: { id: 'p-park', name_ja: 'パク・ジフン', name_en: 'Park Ji-hoon' } },
+  { role: 'player', squad_number: 9, person: { id: 'p-silva', name_ja: 'シルバ', name_en: 'João Silva' } },
+  { role: 'player', squad_number: 9, person: { id: 'p-silva2', name_ja: 'シウバ', name_en: 'Joao Silva Jr' } },
+];
+const byFile = (r) => Object.fromEntries(r.rows.map((x) => [x.file, [x.personId, x.by]]));
+
+test('表記の正規化：全角半角・大文字小文字・アクセント・空白と記号', () => {
+  assert.equal(normKey('João  Silva'), 'joaosilva');
+  assert.equal(normKey('ＳＨＯ_Takeuchi'), 'shotakeuchi');
+  assert.equal(normKey('竹内 翔'), normKey('竹内翔'));
+  assert.equal(normKey('パク・ジフン'), 'パクジフン');
+  assert.notEqual(normKey('バク'), normKey('ハク'), '濁点は残す');
+  assert.equal(normKey('パク・ジフン'.normalize('NFD')), 'パクジフン', 'macOS のファイル名（分解された濁点）');
+});
+
+test('写真の照合：人物 ID・氏名・背番号・監督', () => {
+  const r = matchPhotos([
+    { name: 'p-takeuchi.JPG' },
+    { name: '石田健吾.png' },
+    { name: 'Ji-hoon Park.webp' },
+    { name: '監督.jpg' },
+    { name: 'joao silva.jpeg' },
+  ], photoRoster);
+  assert.deepEqual(byFile(r), {
+    'p-takeuchi.JPG': ['p-takeuchi', 'id'],
+    '石田健吾.png': ['coach-ishida', 'name'],
+    'Ji-hoon Park.webp': ['p-park', 'name'],
+    '監督.jpg': ['mgr-benavides', 'role'],
+    'joao silva.jpeg': ['p-silva', 'name'],
+  });
+});
+
+test('写真の照合：背番号は選手だけ、重複・不一致は決めない', () => {
+  const r = matchPhotos([
+    { name: '07.jpg', path: 'squad/07.jpg' },
+    { name: '9.jpg' },
+    { name: '07_竹内翔.jpg' },
+    { name: '1 Sho Takeuchi.png' },
+    { name: '99.png' },
+    { name: 'unknown.png' },
+  ], photoRoster);
+  const m = Object.fromEntries(r.rows.map((x) => [x.file, x]));
+  assert.equal(m['squad/07.jpg'].personId, 'p-park');
+  assert.equal(m['squad/07.jpg'].by, 'number');
+  assert.equal(m['9.jpg'].personId, null);
+  assert.match(m['9.jpg'].note, /複数/);
+  assert.equal(m['07_竹内翔.jpg'].personId, null, '背番号 7 と竹内（1 番）は別人');
+  assert.match(m['07_竹内翔.jpg'].note, /別の人/);
+  assert.equal(m['1 Sho Takeuchi.png'].personId, 'p-takeuchi');
+  assert.equal(m['1 Sho Takeuchi.png'].by, 'number_name');
+  assert.match(m['99.png'].note, /いません/);
+  assert.match(m['unknown.png'].note, /見つかりません/);
+});
+
+test('写真の照合：画像以外・隠しファイルは対象外、同じ人の 2 枚目は登録しない', () => {
+  const r = matchPhotos([
+    { name: 'b/p-takeuchi.png', path: 'b/p-takeuchi.png' },
+    { name: '.DS_Store' },
+    { name: 'memo.txt' },
+    { name: 'a/竹内翔.jpg', path: 'a/竹内翔.jpg' },
+  ], photoRoster);
+  assert.deepEqual(r.ignored, ['.DS_Store', 'memo.txt']);
+  assert.deepEqual(r.rows.map((x) => x.file), ['a/竹内翔.jpg', 'b/p-takeuchi.png'], 'フォルダ内の相対パス順');
+  assert.equal(r.rows[0].personId, 'p-takeuchi');
+  assert.equal(r.rows[1].personId, null);
+  assert.match(r.rows[1].note, /同じ人/);
+  assert.equal(r.rows[1].index, 0, '元のファイルの位置を返す');
+});
