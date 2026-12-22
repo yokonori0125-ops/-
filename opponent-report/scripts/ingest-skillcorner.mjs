@@ -11,6 +11,8 @@
 //       処理待ちの依頼（shapeRequests/{チーム ID} の status が pending）を処理する。1 チームにつき直近 --matches 試合。
 //   node scripts/ingest-skillcorner.mjs --search <チーム名の一部>
 //       SkillCorner のチーム ID を探す（確認用。結果は標準出力と、GitHub Actions の実行結果の Summary に出す）。Firebase は使わない。
+//   node scripts/ingest-skillcorner.mjs --inspect <チーム名の一部>
+//       API の応答にある項目と、値が入っている数を表にする（確認用。値は出さない）。Firebase は使わない。
 //
 // 認証：GOOGLE_APPLICATION_CREDENTIALS（Firebase）、SKILLCORNER_USERNAME・SKILLCORNER_PASSWORD（SkillCorner API の Basic 認証）。
 // テスト用（エミュレーター接続時だけ有効）：環境変数 SKILLCORNER_API_BASE（模擬の API）。
@@ -22,6 +24,7 @@ import { ID_RE } from '../src/shared/import.js';
 import { createClient } from '../src/skillcorner/api.mjs';
 import { METHOD_VERSION, parseCsv, rolePriorFromJson } from '../src/skillcorner/estimate.mjs';
 import { competitionFor, estimateMatch, linkMatch, matchView, matchWrite, playerMatcher } from '../src/skillcorner/plan.mjs';
+import { statsTable } from '../src/skillcorner/inspect.mjs';
 import { contractedTeams, resolveTeam } from '../src/skillcorner/resolve.mjs';
 
 const args = process.argv.slice(2);
@@ -49,8 +52,12 @@ if (has('--search')) {
   await search(opt('--search'));
   process.exit(0);
 }
+if (has('--inspect')) {
+  await inspect(opt('--inspect'));
+  process.exit(0);
+}
 if (!projectId || (!has('--check') && !has('--process'))) {
-  console.error('使い方: node scripts/ingest-skillcorner.mjs --project <ID> [--database <ID>] (--check [--refresh-stale] | --process [--limit N] [--matches N]) | --search <チーム名>');
+  console.error('使い方: node scripts/ingest-skillcorner.mjs --project <ID> [--database <ID>] (--check [--refresh-stale] | --process [--limit N] [--matches N]) | --search <チーム名> | --inspect <チーム名>');
   process.exit(2);
 }
 
@@ -67,6 +74,34 @@ async function search(q) {
   const teams = await api.getAll('/teams/', { search: q });
   const lines = ['| SkillCorner のチーム ID | 名前 | 略称 |', '| --- | --- | --- |', ...teams.map((t) => `| ${t.id} | ${String(t.name).replace(/\|/g, '/')} | ${String(t.short_name ?? '').replace(/\|/g, '/')} |`)];
   const text = `### SkillCorner のチーム検索：${q.replace(/[|<>]/g, '')}\n\n${teams.length ? lines.join('\n') : '見つかりませんでした'}\n`;
+  log(text);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
+}
+
+// ---- API の項目を調べる ----
+
+/** 応答にある項目と、値が入っている数だけを出す（記録は公開されるので、値は出さない） */
+async function inspect(q) {
+  if (!q) { console.error('--inspect にチーム名の一部を指定してください'); process.exit(2); }
+  const teams = await api.getAll('/teams/', { search: q });
+  if (!teams.length) throw new Error('チームが見つかりません');
+  const team = teams[0];
+  const optional = (path) => api.get(path).then((d) => [d], (e) => { log(`${path.replace(/\d+/g, '{id}')}: ${e.status ?? '取得できません'}`); return []; });
+  const list = (await api.getAll('/matches/', { team: team.id, user: true }))
+    .filter((m) => m.date_time && Date.parse(m.date_time) < Date.now())
+    .sort((a, b) => Date.parse(b.date_time) - Date.parse(a.date_time)).slice(0, 5);
+  const matches = [];
+  for (const m of list) matches.push(await api.get(`/match/${m.id}/`));
+  const ours = matches.flatMap((m) => m.players.filter((p) => p.team_id === team.id));
+  const parts = [
+    ['チーム一覧 /teams/', teams.slice(0, 5)],
+    ['チーム /teams/{id}/', await optional(`/teams/${team.id}/`)],
+    ['大会 /competition_editions/', await api.getAll('/competition_editions/', { user: true })],
+    ['試合 /match/{id}/（players を除く）', matches.map(({ players, ...m }) => m)],
+    ['試合の選手 /match/{id}/ の players（対象チームだけ）', ours],
+    ['選手 /players/{id}/', ours.length ? await optional(`/players/${ours[0].id}/`) : []],
+  ];
+  const text = parts.map(([t, rows]) => statsTable(t, rows)).join('\n');
   log(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
 }
