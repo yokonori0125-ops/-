@@ -141,11 +141,11 @@ const moment = (match, p, edge) => {
 
 /**
  * 後半に入った選手の start_time が、試合時計（後半の始まりが 45:00）とそろっているかを数える（--inspect の確認用）
- * @returns {{matchClock:number, running:number, halftime:number, total:number}}  running: 前半の追加時間も通算した時刻とそろう数
+ * @returns {{matchClock:number, running:number, halftime:number, total:number, diffs:number[]}}  running: 前半の追加時間も通算した時刻とそろう数、diffs: start_time と試合時計の差（秒）
  */
 export function clockCheck(match, scTeamId) {
   const second = [...(match.match_periods || [])].sort((a, b) => a.start_frame - b.start_frame)[1];
-  const out = { matchClock: 0, running: 0, halftime: 0, total: 0 };
+  const out = { matchClock: 0, running: 0, halftime: 0, total: 0, diffs: [] };
   if (!second) return out;
   const base = elapsed(match, second.start_frame);
   for (const p of ours(match, scTeamId)) {
@@ -154,6 +154,7 @@ export function clockCheck(match, scTeamId) {
     const since = elapsed(match, frame) - base;
     const t = seconds(p.start_time);
     out.total += 1;
+    out.diffs.push(Math.round(t - (45 * 60 + since)));
     if (since < 5) out.halftime += 1;
     if (Math.abs(t - (45 * 60 + since)) <= 5) out.matchClock += 1;
     if (Math.abs(t - (base + since)) <= 5) out.running += 1;

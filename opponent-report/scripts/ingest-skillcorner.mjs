@@ -117,6 +117,9 @@ async function inspect(q) {
     ['後半に入った選手の時刻が試合時計（後半の始まり＝45:00）とそろう', clock((x) => x.matchClock), clock((x) => x.total)],
     ['同じく、前半の追加時間も通算した時刻とそろう', clock((x) => x.running), clock((x) => x.total)],
     ['同じく、後半の始まりと同時に入った', clock((x) => x.halftime), clock((x) => x.total)],
+    ...clocks.map((x, i) => [`試合 ${i + 1}：時刻と試合時計の差（秒）の最小・最大`, Math.min(...x.diffs), Math.max(...x.diffs)]),
+    ...matches.map((m, i) => [`試合 ${i + 1}：1 秒あたりのコマ数（前半・後半）`, ...m.match_periods.slice(0, 2).map((p) => (p.duration_frames / (p.duration_minutes * 60)).toFixed(2))]),
+    ['時刻の書き方が HH:MM:SS', ours.filter((p) => /^\d{2}:\d{2}:\d{2}$/.test(p.start_time)).length, ours.length],
   ];
   const text = [...parts.map(([t, rows]) => statsTable(t, rows)),
     ['### 取り込みの確認', '', '| 確認 | 数 |', '| --- | --- |', ...checks.map(([t, a, b]) => `| ${t} | ${a} / ${b} |`)].join('\n') + '\n'].join('\n');
