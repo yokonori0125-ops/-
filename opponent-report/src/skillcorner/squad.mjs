@@ -139,27 +139,21 @@ const moment = (match, p, edge) => {
   return Number.isFinite(frame) && match.match_periods?.length ? elapsed(match, frame) : seconds(p[`${edge}_time`]);
 };
 
+// 各ピリオドの始まりと終わりの分（試合時計）
+const PERIOD_MIN = [[0, 45], [45, 90], [90, 105], [105, 120]];
+
 /**
- * 後半に入った選手の start_time が、試合時計（後半の始まりが 45:00）とそろっているかを数える（--inspect の確認用）
- * @returns {{matchClock:number, running:number, halftime:number, total:number, diffs:number[]}}  running: 前半の追加時間も通算した時刻とそろう数、diffs: start_time と試合時計の差（秒）
+ * 交代した分（試合時計。45:00 に後半が始まる。追加時間は 45・90 分にまとめる）。
+ * start_time は使わない：実際の API では前半の追加時間も通算した時刻で、後半は 3〜5 分遅れる（公開データとは違う）
  */
-export function clockCheck(match, scTeamId) {
-  const second = [...(match.match_periods || [])].sort((a, b) => a.start_frame - b.start_frame)[1];
-  const out = { matchClock: 0, running: 0, halftime: 0, total: 0, diffs: [] };
-  if (!second) return out;
-  const base = elapsed(match, second.start_frame);
-  for (const p of ours(match, scTeamId)) {
-    const frame = p.playing_time?.total?.start_frame;
-    if (!Number.isFinite(frame) || frame < second.start_frame || frame > second.end_frame) continue;
-    const since = elapsed(match, frame) - base;
-    const t = seconds(p.start_time);
-    out.total += 1;
-    out.diffs.push(Math.round(t - (45 * 60 + since)));
-    if (since < 5) out.halftime += 1;
-    if (Math.abs(t - (45 * 60 + since)) <= 5) out.matchClock += 1;
-    if (Math.abs(t - (base + since)) <= 5) out.running += 1;
-  }
-  return out;
+function matchMinute(match, p) {
+  const frame = p.playing_time?.total?.start_frame;
+  const periods = [...(match.match_periods || [])].sort((a, b) => a.start_frame - b.start_frame);
+  const n = periods.findLastIndex((x) => Number.isFinite(frame) && frame >= x.start_frame);
+  if (n < 0 || !PERIOD_MIN[n]) return Math.floor(seconds(p.start_time) / 60) + 1;
+  const [from, to] = PERIOD_MIN[n];
+  const since = elapsed(match, frame) - elapsed(match, periods[n].start_frame);
+  return Math.min(from + Math.floor(since / 60) + 1, to);
 }
 
 /**
@@ -186,7 +180,7 @@ export function substitutionPairs(match, scTeamId) {
   for (const { i, o } of cands) {
     if (used.has(`i${i.p.id}`) || used.has(`o${o.p.id}`)) continue;
     used.add(`i${i.p.id}`).add(`o${o.p.id}`);
-    pairs.push({ minute: Math.floor(seconds(i.p.start_time) / 60) + 1, out: o.p.id, in: i.p.id });
+    pairs.push({ minute: matchMinute(match, i.p), out: o.p.id, in: i.p.id });
   }
   pairs.sort((a, b) => a.minute - b.minute || a.in - b.in);
   return { pairs, unpaired: ins.length - pairs.length };

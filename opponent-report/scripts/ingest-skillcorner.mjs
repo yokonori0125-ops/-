@@ -25,7 +25,7 @@ import { ID_RE } from '../src/shared/import.js';
 import { createClient } from '../src/skillcorner/api.mjs';
 import { METHOD_VERSION, parseCsv, rolePriorFromJson } from '../src/skillcorner/estimate.mjs';
 import { competitionFor, estimateMatch, linkMatch, matchView, matchWrite } from '../src/skillcorner/plan.mjs';
-import { SQUAD_VERSION, appearances, clockCheck, personWrite, playerLinker, roleInfo, rosterWrites, substitutionPairs, teamChanges } from '../src/skillcorner/squad.mjs';
+import { SQUAD_VERSION, appearances, personWrite, playerLinker, roleInfo, rosterWrites, substitutionPairs, teamChanges } from '../src/skillcorner/squad.mjs';
 import { statsTable } from '../src/skillcorner/inspect.mjs';
 import { contractedTeams, resolveTeam } from '../src/skillcorner/resolve.mjs';
 
@@ -106,20 +106,12 @@ async function inspect(q) {
   ];
   const subs = matches.map((m) => substitutionPairs(m, team.id));
   const sum = (f) => subs.reduce((a, x) => a + f(x), 0);
-  const clocks = matches.map((m) => clockCheck(m, team.id));
-  const clock = (f) => clocks.reduce((a, x) => a + f(x), 0);
   const kits = matches.map((m) => (m.home_team.id === team.id ? m.home_team_kit : m.away_team_kit));
   const checks = [
     ['交代で入った選手のうち、退いた選手と組にできた数', sum((x) => x.pairs.length), sum((x) => x.pairs.length + x.unpaired)],
     ['ポジションに対応する役割', ours.filter((p) => roleInfo(p.player_role?.acronym)).length, ours.length],
     ['生年月日が YYYY-MM-DD', ours.filter((p) => /^\d{4}-\d{2}-\d{2}$/.test(p.birthday || '')).length, ours.length],
     ['ユニフォームの色が #RRGGBB', kits.filter((k) => /^#[0-9a-f]{6}$/i.test(k?.jersey_color || '')).length, kits.length],
-    ['後半に入った選手の時刻が試合時計（後半の始まり＝45:00）とそろう', clock((x) => x.matchClock), clock((x) => x.total)],
-    ['同じく、前半の追加時間も通算した時刻とそろう', clock((x) => x.running), clock((x) => x.total)],
-    ['同じく、後半の始まりと同時に入った', clock((x) => x.halftime), clock((x) => x.total)],
-    ...clocks.map((x, i) => [`試合 ${i + 1}：時刻と試合時計の差（秒）の最小・最大`, Math.min(...x.diffs), Math.max(...x.diffs)]),
-    ...matches.map((m, i) => [`試合 ${i + 1}：1 秒あたりのコマ数（前半・後半）`, ...m.match_periods.slice(0, 2).map((p) => (p.duration_frames / (p.duration_minutes * 60)).toFixed(2))]),
-    ['時刻の書き方が HH:MM:SS', ours.filter((p) => /^\d{2}:\d{2}:\d{2}$/.test(p.start_time)).length, ours.length],
   ];
   const text = [...parts.map(([t, rows]) => statsTable(t, rows)),
     ['### 取り込みの確認', '', '| 確認 | 数 |', '| --- | --- |', ...checks.map(([t, a, b]) => `| ${t} | ${a} / ${b} |`)].join('\n') + '\n'].join('\n');

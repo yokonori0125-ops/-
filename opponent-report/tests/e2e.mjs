@@ -169,7 +169,7 @@ await adb.doc('skillcornerCatalog/teams').set({ teams: [{ id: TEAM, name: 'Test 
 // SkillCorner の取得処理（GitHub Actions の代わりにここで 1 回実行。API は模擬）
 {
   const comp = { id: 5001, name: 'AFC - Champions League - 2025/2026', competition: { id: 77, area: 'AFC', name: 'Champions League' }, season: { id: 1, name: '2025/2026' } };
-  const api = await startMockApi({ matches: [1, 2, 3].map((i) => makeMatch({ id: 700 + i, date: `2026-11-0${i}`, opp: 900 + i, oppName: `Opp ${i}`, home: i % 2 === 1, gf: i, ga: 1, comp, subs: [{ out: 9, n: 18, role: 'CF', frame: 41000, time: '00:63:20' }] })) });
+  const api = await startMockApi({ matches: [1, 2, 3].map((i) => makeMatch({ id: 700 + i, date: `2026-11-0${i}`, opp: 900 + i, oppName: `Opp ${i}`, home: i % 2 === 1, gf: i, ga: 1, comp, subs: [{ out: 9, n: 18, role: 'CF', frame: 41000, time: '01:06:40' }] })) });
   try {
     const { stdout } = await promisify(execFile)(process.execPath, [resolve(root, 'scripts/ingest-skillcorner.mjs'), '--project', 'demo-opponent-report', '--process'], {
       cwd: root, encoding: 'utf8', env: { ...process.env, SKILLCORNER_API_BASE: api.base, SKILLCORNER_USERNAME: SC_USER, SKILLCORNER_PASSWORD: SC_PASS },
@@ -260,6 +260,17 @@ let count;
   await page.context().close();
 }
 
+// 画面はサーバーへの書き込みが終わる前に表示を変えるので、サーバー側の値がそろうまで待つ
+async function waitForStatus(teamId, want) {
+  let got;
+  for (let i = 0; i < 50; i++) {
+    got = (await adb.doc(`shapeRequests/${teamId}`).get()).get('status');
+    if (got === want) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.equal(got, want);
+}
+
 // 管理者：SkillCorner のチームを自動で決められなかったとき、レポート作成画面で候補から選ぶ（ID の入力は不要）
 {
   const candidates = [{ id: TWIN[0], name: 'Twin City United', score: 0.85 }, { id: TWIN[1], name: 'Twin City Athletic', score: 0.85 }];
@@ -274,7 +285,7 @@ let count;
   await page.waitForFunction(() => document.querySelector('#sc-status').textContent.includes('取得を待っています'));
   const team = (await adb.doc('teams/test-club-fc').get()).data();
   assert.deepEqual([team.skillcorner_team_id, team.skillcorner_team_name, team.skillcorner_matched_by], [TWIN[1], 'Twin City Athletic', 'admin']);
-  assert.equal((await adb.doc('shapeRequests/test-club-fc').get()).get('status'), 'pending');
+  await waitForStatus('test-club-fc', 'pending');
   await page.context().close();
 }
 
@@ -296,7 +307,7 @@ let count;
   const team = (await adb.doc('teams/test-club-fc').get()).data();
   assert.equal(team.name_en, 'Twin City Athletic');
   assert.deepEqual([team.skillcorner_team_id, team.skillcorner_matched_by, team.skillcorner_status], [undefined, undefined, undefined], '決まっていたチームを外して照合し直す');
-  assert.equal((await adb.doc('shapeRequests/test-club-fc').get()).get('status'), 'pending');
+  await waitForStatus('test-club-fc', 'pending');
   await page.context().close();
 }
 

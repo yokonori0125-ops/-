@@ -45,9 +45,10 @@
 | team_notes | `teams/{team_id}` の `notes.<key>` | — |
 | （画像） | `photos/{key}` | `{ mime, data（base64）, subject, updated_at }` |
 | （利用者） | `members/{メールアドレス（小文字）}` | `{ role: 'admin' / 'viewer', addedAt, addedBy }` |
-| （公式サイトからの取得依頼） | `ingestRequests/{team_id}` | 下記「自動取得の記録」 |
-| （SkillCorner からの推定の依頼） | `shapeRequests/{team_id}` | `ingestRequests` と同じ形（`force` はない）。summary に試合数・推定できた数・対応しなかった選手の延べ人数。SkillCorner のチームを自動で決められなければ `review`（要確認）とし、`candidates`（候補 `{ id, name, score }` の配列）を付ける |
+| （SkillCorner のチーム一覧） | `skillcornerCatalog/teams` | 契約範囲の大会のチーム `{ teams: [{ id, name, recent }], updated_at }`。チームの登録で候補に出す。処理係が 7 日ごとに書く |
+| （SkillCorner からの取得の依頼） | `shapeRequests/{team_id}` | 下記「取得依頼」。SkillCorner のチームを自動で決められなければ `review`（要確認）とし、`candidates`（候補 `{ id, name, score }` の配列）を付ける |
 
+- 自動取得で作った人物の ID は `sc-<SkillCorner の選手 ID>`。日本語名などを直すときは、書き出した JSON の ID をそのまま使います（別の ID で入れると同じ選手が重複します）。
 - 取り込みは、JSON に書いた項目だけを更新します（他の項目は残る）。`shapes`・`substitutions`・`coaching_career` は書いた場合は丸ごと置き換え。
 - 削除は Firebase コンソールで行います（取り込みでは削除しない）。
 
@@ -62,33 +63,30 @@
 | country / league_name |  | 国、所属リーグ | — |
 | primary_color |  | チームカラー（資料のアクセント色。白地で読みにくい色は自動で濃くする） | `#B3122E` |
 | logo_key |  | ロゴの画像キー（管理画面で登録すると自動設定） | `t_sample-united_m1x2y3` |
-| official_url |  | 公式サイトの URL（登録すると自動取得の対象になる） | `https://www.example-fc.jp/` |
-| official_fetched_at / official_status |  | 最後に自動取得した日時と結果（処理係が書く。JSON では入れない） | — |
 | skillcorner_team_id |  | SkillCorner のチーム ID（正の整数）。**入れなくてよい**：なければ処理係がチーム名（`name_en`・`short_name`・`id`）から自動で照合して書く。JSON で入れた ID は照合し直さない | `2158` |
 | skillcorner_team_name / skillcorner_matched_by |  | 照合した SkillCorner のチーム名と決め方（`auto` 自動で照合／`admin` 管理者が候補から選択。なければ ID を直接登録）。処理係・画面が書く。JSON では入れない | — |
 | skillcorner_candidates |  | 照合の候補（上位 8 件の `{ id, name, score }`。要確認のとき画面に出す）。処理係が書く | — |
 | skillcorner_ingested_team_id |  | 最後に取り込んだ SkillCorner のチーム ID（選び直したとき前のチームの試合を片付けるため）。処理係が書く | — |
 | skillcorner_fetched_at / skillcorner_status |  | 最後に SkillCorner から取得した日時と結果（`done`・`review`・`error`。処理係が書く。JSON では入れない） | — |
 
-#### 自動取得の記録（teams・people・roster の各文書に付く `auto`）
+#### 自動取得の記録（teams・people・roster・matches の各文書に付く `auto`）
 
 | 項目 | 内容 |
 | --- | --- |
 | auto.fields | 自動取得が入れた項目の名前。次回の自動取得はここにある項目と空の項目だけを書き換える。管理画面の JSON 投入・写真の登録で書いた項目はここから外れ、以後は上書きされない |
-| auto.created | 自動取得で作った所属（roster）。公式サイトから消えたら `end_date` に取得日が入る |
-| auto.fetched_at / auto.source_url | 最後に取得した日時と、読んだページの URL |
-| auto.photo_url / auto.crest_url | 取得した写真・エンブレムの元の URL（変わったときだけ取り直す） |
+| auto.created / auto.source | 自動取得で作った文書は `true` と `skillcorner` |
 
-書き出し（管理画面）では `auto`・`official_fetched_at`・`official_status` は出力しません。
+書き出し（管理画面）では、`auto` と、処理係が書く `skillcorner_*`（`skillcorner_team_id` を除く）・`sc_*`・`shapes_auto`・`substitutions_auto` は出力しません。
 
-#### 取得依頼（`ingestRequests/{team_id}`）
+以前の公式サイトからの自動取得（2026-12-22 に廃止）が書いた `official_url`・`official_fetched_at`・`official_status` と `ingestRequests` が残っていても、使いません。JSON に `official_url` があれば、注意を表示して無視します。
+
+#### 取得依頼（`shapeRequests/{team_id}`）
 
 | 項目 | 書く人 | 内容 |
 | --- | --- | --- |
-| team_id, requested_by, requested_at | 画面（メンバー） | 依頼したチーム・人・日時 |
+| team_id, requested_by, requested_at | 画面（メンバー）・毎晩の処理 | 依頼したチーム・人（毎晩の処理は `schedule`）・日時 |
 | status | 画面は `pending` のみ。以降は処理係 | `pending`（処理待ち）→ `running`（取得中）→ `done`（完了）／`review`（要確認）／`error`（失敗） |
-| force | 画面（管理者のみ） | 要確認の内容を確認のうえ反映する |
-| message, warnings, summary, usage, pages, started_at, finished_at, run_url | 処理係 | 結果の説明、注意点（最大 40 件）、件数、生成 AI の使用量（provider、model、トークン数）、読んだページ、GitHub Actions の実行記録 |
+| message, warnings, summary, candidates, started_at, finished_at, run_url | 処理係 | 結果の説明、注意点（最大 40 件）、件数（試合・推定・選手・交代・対応しない選手）、要確認のときの候補（`{ id, name, score }`）、GitHub Actions の実行記録 |
 
 ### competitions（大会）
 
@@ -107,6 +105,7 @@
 | name_ja | ◎ | 氏名（日本語表記） |
 | name_en |  | 英字表記 |
 | birth_date |  | 生年月日（年齢は基準日で算出） |
+| sc_player_id |  | SkillCorner の選手 ID。処理係が書く。JSON では入れない |
 | nationality |  | 国籍（表示用の国名） |
 | photo_key |  | 顔写真の画像キー（管理画面で登録すると自動設定） |
 | playing_position |  | 現役時代のポジション（監督・コーチ） |
@@ -169,6 +168,14 @@
 
 試合の `sc_match_id` は SkillCorner の試合 ID です（推定を足した手入力の試合にも付きます）。SkillCorner から作った試合は ID が `sc-<試合 ID>`、大会は `sc-<大会 ID>`、`auto.created` が true です。書き出し（管理画面）では `shapes_auto`・`sc_match_id` は出力しません。
 
+### sc_players・substitutions_auto（SkillCorner の出場記録と交代。処理係が書く。JSON では入れない）
+
+| 項目 | 内容 |
+| --- | --- |
+| sc_players | 出場した選手の配列 `[{ sc_id, person_id, number, role, minutes }]`（SkillCorner の選手 ID、対応した人物 ID、背番号、役割、出場時間）。名簿（roster）はこの記録を集計して作る |
+| substitutions_auto | 交代の配列 `[{ minute, out, in }]`。`substitutions`（手入力）がある試合では使わない |
+| sc_version | 記録の版（変えると処理係が取り直す） |
+
 ### substitutions（交代）
 
 試合の `substitutions` に、交代の順に入れます。
@@ -223,16 +230,17 @@
 | 守備ブロックの内訳（3-3） | 推定を使った試合の `shapes_auto.out_of_possession.dist` を合計した分布（上位 6 つ）と、最終ラインの人数（型の先頭の数）ごとの割合 |
 | 図の選手 | 最多の形を使った試合だけで、枠ごとに最も多く入った選手 |
 | システム（組み合わせ） | 「基本 → 保持 → 非保持」の 3 つがそろった試合での、組み合わせの出現回数 |
-| 交代の組み合わせ | OUT→IN の組の回数（多い順、同数なら平均時間が早い順）と平均時間。あわせて 1 試合平均の交代人数、最初の交代の平均時間、ポジション別（OUT は基本配置の枠、IN は登録ポジション） |
+| 交代の組み合わせ | OUT→IN の組の回数（多い順、同数なら平均時間が早い順）と平均時間。あわせて 1 試合平均の交代人数、最初の交代の平均時間、ポジション別（OUT は基本配置の枠、IN は登録ポジション）。手入力の `substitutions` がなければ `substitutions_auto` を使い、資料の脚注に示す |
 
-## 5. 入力の運用（想定）
+## 5. 入力の運用
 
 | データ | 情報源 | タイミング |
 | --- | --- | --- |
-| 試合結果・交代 | 大会・リーグの公式記録 | 試合後 |
+| 試合結果・交代・出場した選手・背番号・ポジション・生年月日 | SkillCorner API（自動） | 毎晩と依頼時 |
+| PK 戦の結果、SkillCorner の契約にない大会の試合 | 大会・リーグの公式記録（JSON） | 試合後 |
 | 形・配置（基本・保持・非保持） | 分析担当が試合映像から判定 | 試合後（対戦が決まったら直近 N 試合ぶん） |
-| 保持時・非保持時の形の推定（参考値） | SkillCorner API（自動） | 毎晩と依頼時 |
-| 監督・コーチ・選手 | クラブ公式発表、公式記録 | シーズン前、登録・就任の変更時 |
+| 基本・保持時・非保持時の形の推定（参考値） | SkillCorner API（自動） | 毎晩と依頼時 |
+| 監督・コーチ、選手の日本語名・国籍 | クラブ公式発表、公式記録（JSON） | シーズン前、登録・就任の変更時 |
 | 監督のシーズン成績・キャリア | 公式記録、クラブ発表 | 就任時、シーズン終了時 |
 | 性格・所見の文章 | 分析担当・スカウト | 随時（出力時に画面で調整） |
 | 顔写真・ロゴ | 権利を確認した素材 | 加入・就任時 |

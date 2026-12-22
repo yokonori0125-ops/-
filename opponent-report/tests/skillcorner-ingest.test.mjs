@@ -22,8 +22,8 @@ const KLEAGUE = { id: 6001, name: 'KOR - K League 1 - 2026', competition: { id: 
 const names = Array.from({ length: 11 }, (_, i) => (i === 1 ? ['Min-jae', 'Kim', '1996-11-15'] : null));
 const matches = [
   makeMatch({ id: 501, date: '2026-11-01', opp: 901, oppName: 'Opp A', home: true, gf: 2, ga: 1, names, comp: KLEAGUE, subs: [
-    { out: 9, n: 18, role: 'CF', frame: 41000, time: '00:63:20' },
-    { out: 5, n: 16, role: 'RDM', frame: 41000, time: '00:63:20' },
+    { out: 9, n: 18, role: 'CF', frame: 41000, time: '01:06:40' },
+    { out: 5, n: 16, role: 'RDM', frame: 41000, time: '01:06:40' },
   ] }),
   makeMatch({ id: 502, date: '2026-11-08', opp: 902, oppName: 'Opp B', home: false, gf: 0, ga: 0, names }),
   makeMatch({ id: 503, date: '2026-11-15', opp: 903, oppName: 'Opp C', home: true, gf: 3, ga: 0, names, comp: KLEAGUE }),

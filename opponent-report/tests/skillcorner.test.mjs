@@ -173,8 +173,8 @@ test('交代：時刻と役割で OUT と IN を組にする（ハーフタイ�
     // ハーフタイム：退いた選手は前半の終わり（46:30 相当）、入った選手は後半の始まり
     { out: 4, n: 14, role: 'LDM', frame: 30000, time: '00:45:00', outFrame: 27000, outTime: '00:46:30' },
     // 64 分台に 2 人同時：入った順ではなく、役割で組にする
-    { out: 8, n: 19, role: 'RB', frame: 41700, time: '00:64:30' },
-    { out: 6, n: 12, role: 'CF', frame: 41700, time: '00:64:30' },
+    { out: 8, n: 19, role: 'RB', frame: 41700, time: '01:07:50' },
+    { out: 6, n: 12, role: 'CF', frame: 41700, time: '01:07:50' },
   ] });
   const id = (i) => m.players[i].id;
   const r = substitutionPairs(m, TEAM);
@@ -190,6 +190,19 @@ test('交代：時刻と役割で OUT と IN を組にする（ハーフタイ�
   const a = appearances(m, TEAM, (x) => (x === 90014 ? 'p14' : undefined));
   assert.equal(a.length, 14);
   assert.deepEqual(a.find((x) => x.sc_id === 90014), { sc_id: 90014, person_id: 'p14', number: 14, role: 'LDM', minutes: 30 });
+  // 分は試合時計で数える（追加時間は 45・90 分にまとめ、延長は 90 分から）
+  const minutes = (periods, frame) => {
+    const m = makeMatch({ id: 2, date: '2026-11-02', opp: 901, oppName: 'X', home: true, gf: 1, ga: 0, subs: [{ out: 8, n: 19, role: 'CF', frame, time: '01:59:59' }] });
+    m.match_periods = periods.map(([start_frame, end_frame]) => ({ start_frame, end_frame }));
+    return substitutionPairs(m, TEAM).pairs[0].minute;
+  };
+  const long = [[10, 28510], [28520, 58000], [58010, 67010], [67020, 76020]];
+  assert.equal(minutes(long, 6010), 11, '前半');
+  assert.equal(minutes(long, 28000), 45, '前半の追加時間');
+  assert.equal(minutes(long, 28520), 46, '後半の始まり');
+  assert.equal(minutes(long, 40520), 66, '前半の追加時間を足さない');
+  assert.equal(minutes(long, 57000), 90, '後半の追加時間');
+  assert.equal(minutes(long, 58010 + 1200), 93, '延長');
 });
 
 test('チームの基本情報：英字名・リーグ・ホームのユニフォームの色', () => {
