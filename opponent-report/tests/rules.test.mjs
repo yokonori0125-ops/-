@@ -92,33 +92,15 @@ test('写真は JPEG / PNG・900KB 未満だけ', async () => {
   await assertFails(setDoc(doc(user('viewer@example.com'), 'photos/k6'), { mime: 'image/png', data: 'AAAA' }));
 });
 
-test('公式サイトからの取得依頼：メンバーは依頼できるが、状態の書き換え・連打・強制反映はできない', async () => {
-  const req = (email, extra = {}) => ({ team_id: 't1', status: 'pending', requested_by: email, requested_at: serverTimestamp(), ...extra });
-  const viewer = user('viewer@example.com');
-  const admin = user('admin@example.com');
-  await assertFails(setDoc(doc(user('stranger@example.com'), 'ingestRequests/t1'), req('stranger@example.com')));
-  await assertFails(setDoc(doc(viewer, 'ingestRequests/t1'), req('viewer@example.com', { status: 'done' })));
-  await assertFails(setDoc(doc(viewer, 'ingestRequests/t1'), req('admin@example.com')));
-  await assertFails(setDoc(doc(viewer, 'ingestRequests/t1'), req('viewer@example.com', { force: true })));
-  await assertFails(setDoc(doc(viewer, 'ingestRequests/t1'), req('viewer@example.com', { message: 'x' })));
-  await assertFails(setDoc(doc(viewer, 'ingestRequests/nope'), { ...req('viewer@example.com'), team_id: 'nope' }));
-  await assertFails(setDoc(doc(viewer, 'ingestRequests/t1'), { ...req('viewer@example.com'), requested_at: Timestamp.fromMillis(0) }));
-  await assertSucceeds(setDoc(doc(viewer, 'ingestRequests/t1'), req('viewer@example.com')));
-  await assertSucceeds(getDoc(doc(viewer, 'ingestRequests/t1')));
-  // 処理待ちの間はもう一度依頼できない（管理者も）
-  await assertFails(setDoc(doc(admin, 'ingestRequests/t1'), req('admin@example.com')));
-  await assertFails(deleteDoc(doc(viewer, 'ingestRequests/t1')));
-
-  // 取得が終わった直後：閲覧者は 10 分待つ。管理者はすぐ依頼でき、強制反映もできる
-  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'ingestRequests/t1'), { team_id: 't1', status: 'review', requested_by: 'viewer@example.com', requested_at: Timestamp.now() }));
-  await assertFails(setDoc(doc(viewer, 'ingestRequests/t1'), req('viewer@example.com')));
-  await assertSucceeds(setDoc(doc(admin, 'ingestRequests/t1'), req('admin@example.com', { force: true })));
-  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'ingestRequests/t1'), { team_id: 't1', status: 'done', requested_by: 'viewer@example.com', requested_at: Timestamp.fromMillis(Date.now() - 11 * 60_000) }));
-  await assertSucceeds(setDoc(doc(viewer, 'ingestRequests/t1'), req('viewer@example.com')));
-  await assertSucceeds(deleteDoc(doc(admin, 'ingestRequests/t1')));
+test('SkillCorner のチーム一覧：メンバーは読めるが、だれも書けない（取得処理だけが書く）', async () => {
+  await assertSucceeds(getDoc(doc(user('viewer@example.com'), 'skillcornerCatalog/teams')));
+  await assertFails(getDoc(doc(user('stranger@example.com'), 'skillcornerCatalog/teams')));
+  await assertFails(setDoc(doc(user('admin@example.com'), 'skillcornerCatalog/teams'), { teams: [] }));
+  // 廃止した公式サイトからの取得依頼は、読み書きできない
+  await assertFails(setDoc(doc(user('admin@example.com'), 'ingestRequests/t1'), { team_id: 't1' }));
 });
 
-test('SkillCorner からの推定の依頼：メンバーは依頼できるが、状態の書き換え・連打はできない', async () => {
+test('SkillCorner からの取得の依頼：メンバーは依頼できるが、状態の書き換え・連打はできない', async () => {
   const req = (email, extra = {}) => ({ team_id: 't1', status: 'pending', requested_by: email, requested_at: serverTimestamp(), ...extra });
   const viewer = user('viewer@example.com');
   const admin = user('admin@example.com');

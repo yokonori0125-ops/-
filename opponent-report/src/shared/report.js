@@ -130,10 +130,12 @@ export function substitutionSummary(windowMatches, subsByMatch, positionsByMatch
   let subCount = 0;
   const firstMinutes = [];
   let matchesWithData = 0;
+  let fromSkillcorner = 0; // SkillCorner の出場時間から交代の組を作った試合の数
   for (const m of windowMatches) {
     const subs = subsByMatch.get(m.id);
     if (!subs) continue;
     matchesWithData++;
+    if (subs.some((s) => s.source === 'auto')) fromSkillcorner++;
     subCount += subs.length;
     const mins = subs.map((s) => s.minute).filter((x) => x != null);
     if (mins.length) firstMinutes.push(Math.min(...mins));
@@ -154,6 +156,7 @@ export function substitutionSummary(windowMatches, subsByMatch, positionsByMatch
   const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
   return {
     matches: matchesWithData,
+    estimated: fromSkillcorner,
     avgSubs: matchesWithData ? subCount / matchesWithData : null,
     avgFirstMinute: avg(firstMinutes),
     pairs: [...pairs.values()]
@@ -223,6 +226,7 @@ export function buildReport(d) {
     venue: m.venue,
     opponent: m.opponent_name,
     formation: shapesByMatch.get(m.id)?.base ?? null,
+    formation_estimated: Boolean(shapesByMatch.get(m.id)?.base) && sourceByMatch.get(m.id)?.base === 'auto', // SkillCorner の推定（参考値）
     ...matchResult(m),
   });
   const recent = (list) => {
@@ -239,6 +243,7 @@ export function buildReport(d) {
     const p = people.get(mgrMember.person_id) || { id: mgrMember.person_id, name_ja: mgrMember.person_id };
     const tenure = played.filter((m) => (m.manager_id ? m.manager_id === p.id : !mgrMember.start_date || m.match_date >= mgrMember.start_date));
     const baseDist = distribution(tenure.map((m) => shapesByMatch.get(m.id)?.base));
+    const baseEstimated = baseDist[0] ? tenure.filter((m) => shapesByMatch.get(m.id)?.base === baseDist[0].value && sourceByMatch.get(m.id)?.base === 'auto').length : 0;
     const records = d.seasonRecords
       .filter((r) => r.person_id === p.id && r.team_id === d.team.id)
       .sort((a, b) => String(a.season).localeCompare(String(b.season)));
@@ -260,7 +265,7 @@ export function buildReport(d) {
       appointed: mgrMember.start_date,
       title: mgrMember.title || '監督',
       baseFormation: baseDist[0]?.value ?? null,
-      baseFormationShare: baseDist[0] ? { count: baseDist[0].count, total: baseDist.reduce((a, x) => a + x.count, 0) } : null,
+      baseFormationShare: baseDist[0] ? { count: baseDist[0].count, total: baseDist.reduce((a, x) => a + x.count, 0), estimated: baseEstimated } : null,
       baseFormationSlots: baseDist[0] ? formationSlots(baseDist[0].value).slots : [],
       seasonRecords: records,
       totals,

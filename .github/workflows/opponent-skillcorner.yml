@@ -17,6 +17,10 @@ on:
         description: 'SkillCorner のチーム ID を探す（チーム名の一部。空なら通常の処理）'
         type: string
         default: ''
+      inspect:
+        description: 'SkillCorner API にある項目を調べる（チーム名の一部。項目名と件数だけを Summary に出す。登録はしない）'
+        type: string
+        default: ''
       refresh_stale:
         description: '登録済みの全チームの依頼も作る'
         type: boolean
@@ -45,6 +49,7 @@ jobs:
       SKILLCORNER_USERNAME: ${{ secrets.SKILLCORNER_USERNAME }}
       SKILLCORNER_PASSWORD: ${{ secrets.SKILLCORNER_PASSWORD }}
       SEARCH: ${{ inputs.search }}
+      INSPECT: ${{ inputs.inspect }}
       REFRESH_STALE: ${{ (github.event_name == 'schedule' && github.event.schedule == '41 18 * * *') || inputs.refresh_stale == true }}
     steps:
       - name: Check secrets
@@ -54,7 +59,7 @@ jobs:
             # 10 分ごとに失敗通知が届かないよう、失敗にはせず止める
             echo "::warning::SKILLCORNER_USERNAME / SKILLCORNER_PASSWORD が未登録のため、何もしません"
             echo "ready=false" >> "$GITHUB_OUTPUT"
-          elif [ -z "$SEARCH" ] && { [ -z "$FIREBASE_SERVICE_ACCOUNT" ] || [ -z "$FIREBASE_PROJECT_ID" ]; }; then
+          elif [ -z "$SEARCH$INSPECT" ] && { [ -z "$FIREBASE_SERVICE_ACCOUNT" ] || [ -z "$FIREBASE_PROJECT_ID" ]; }; then
             echo "::warning::OPPONENT_FIREBASE_SERVICE_ACCOUNT / OPPONENT_FIREBASE_PROJECT_ID が未登録のため、何もしません"
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
@@ -78,14 +83,17 @@ jobs:
       - name: Search SkillCorner teams
         if: steps.secrets.outputs.ready == 'true' && env.SEARCH != ''
         run: node scripts/ingest-skillcorner.mjs --search "$SEARCH"
+      - name: Inspect SkillCorner fields
+        if: steps.secrets.outputs.ready == 'true' && env.INSPECT != ''
+        run: node scripts/ingest-skillcorner.mjs --inspect "$INSPECT"
       - name: Write service account key
-        if: steps.secrets.outputs.ready == 'true' && env.SEARCH == ''
+        if: steps.secrets.outputs.ready == 'true' && env.SEARCH == '' && env.INSPECT == ''
         run: |
           umask 077
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
       - name: Check requests
         id: check
-        if: steps.secrets.outputs.ready == 'true' && env.SEARCH == ''
+        if: steps.secrets.outputs.ready == 'true' && env.SEARCH == '' && env.INSPECT == ''
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
         run: |

@@ -44,35 +44,25 @@
     </section>
 
     <section class="panel">
-      <h2>公式サイトからの自動取得</h2>
-      <p class="status">チームの公式サイトを登録すると、チーム情報・監督・コーチ・選手（背番号・ポジション・生年月日・国籍）と顔写真・エンブレムを自動で取り込みます。取得は 5 分ごとに確認され、反映まで 5〜20 分ほどかかります。選手一覧が見つからないサイトは、選手一覧のページの URL を登録してください。登録後は 7 日ごとに自動で更新します。手で入れた項目（JSON の投入・写真の登録）は上書きしません。</p>
+      <h2>チームの登録と自動取得（SkillCorner）</h2>
+      <p class="status">SkillCorner での英字のチーム名を入れて登録すると、直近 15 試合の結果・出場した選手（背番号・ポジション・生年月日）・交代・リーグ名・チームカラーを取り込み、保持時・非保持時の形と基本フォーメーション（参考値）を推定します。反映まで 10〜25 分ほどかかり、その後は毎晩更新します。手で入れた項目（JSON の投入・写真の登録）は上書きしません。</p>
+      <p class="status">SkillCorner にない項目：監督・コーチ、国籍、顔写真、エンブレム、日本語名、PK 戦の結果。必要なものだけ、下の「データの投入」「顔写真・ロゴ」で入れてください。監督を登録しない場合、レポートの ② は出力されません。</p>
       <div class="row">
-        <label>チーム ID（英数字・-・_）
-          <input type="text" id="official-id" autocomplete="off" placeholder="例 ulsan-hd" maxlength="100">
+        <label>英字のチーム名（SkillCorner での表記）
+          <input type="text" id="reg-name-en" list="sc-catalog" autocomplete="off" placeholder="例 Pohang Steelers FC" maxlength="100">
+          <datalist id="sc-catalog"></datalist>
         </label>
-        <label>チーム名（日本語）
-          <input type="text" id="official-name" autocomplete="off" placeholder="例 蔚山HD" maxlength="100">
+        <label>表示するチーム名（日本語。省略すると英字名）
+          <input type="text" id="reg-name-ja" autocomplete="off" placeholder="例 浦項スティーラース" maxlength="100">
         </label>
-        <label>公式サイトの URL（選手一覧のページでも可）
-          <input type="url" id="official-url" autocomplete="off" placeholder="https://" maxlength="500">
-        </label>
-        <button type="button" id="btn-official-register" class="primary">登録して取得</button>
+        <button type="button" id="btn-register" class="primary">登録して取得</button>
       </div>
-      <p id="official-status" class="status" role="status"></p>
-      <table class="list">
-        <thead><tr><th>チーム</th><th>公式サイト</th><th>状態</th><th>最終取得</th><th>メッセージ</th><th></th></tr></thead>
-        <tbody id="official-list"></tbody>
-      </table>
-    </section>
-
-    <section class="panel">
-      <h2>SkillCorner からの形の推定</h2>
-      <p class="status">SkillCorner のチーム ID の入力は不要です。レポート作成画面でチームを選ぶと（毎晩も）、チーム名（英字名・略称・チーム ID）から SkillCorner のチームを自動で照合し、試合データ（直近 15 試合）から保持時・非保持時の形を推定して試合の記録に追加します（試合がまだ登録されていなければ、日付・相手・スコアも登録します）。反映まで 10〜25 分ほどかかります。候補が絞れないチームは「要確認」になるので、下の一覧で候補から選んで「確定」を押してください。英字のチーム名がない・違うために見つからないときは、一覧の入力欄に SkillCorner での表記（例 Kyoto Sanga FC）を入れて「英字名で照合」を押すと照合し直します。照合が違うときも、候補または英字名から選び直せます。分析担当が入力した形（JSON の shapes）があれば、そちらを優先します。</p>
       <p id="sc-status" class="status" role="status"></p>
       <table class="list">
         <thead><tr><th>チーム</th><th>SkillCorner のチーム</th><th>状態</th><th>最終取得</th><th>メッセージ</th><th></th></tr></thead>
         <tbody id="sc-list"></tbody>
       </table>
+      <p class="status">「要確認」のチームは、候補から選んで「確定」を押すか、英字のチーム名を入れて「英字名で照合」を押してください。照合が違うときも同じ方法で選び直せます。</p>
     </section>
 
     <section class="panel">
@@ -100,7 +90,7 @@
       </div>
       <div class="bulk">
         <h3>顔写真をフォルダから一括登録</h3>
-        <p class="status">パソコンの写真フォルダを選ぶと、ファイル名から上のチームの監督・コーチ・スタッフ・選手を決めて、確認のうえまとめて登録します。登録した写真はレポート（監督の紹介、ピッチ図の選手、付録の一覧）に使われ、公式サイトからの自動取得では上書きされません。<br>
+        <p class="status">パソコンの写真フォルダを選ぶと、ファイル名から上のチームの監督・コーチ・スタッフ・選手を決めて、確認のうえまとめて登録します。登録した写真はレポート（監督の紹介、ピッチ図の選手、付録の一覧）に使われ、自動取得では上書きされません。<br>
         ファイル名の付け方：人物 ID（例 <code>p-takeuchi.jpg</code>）、氏名（例 <code>竹内翔.jpg</code>・<code>Sho Takeuchi.png</code>）、背番号（例 <code>7.jpg</code>・<code>07_竹内翔.jpg</code>）、監督は <code>監督.jpg</code> でも可。JPEG / PNG / WebP。縦 4:5・400×500px 以上を推奨（自動で縮小）。</p>
         <div class="row">
           <label>写真のフォルダ

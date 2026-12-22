@@ -14,15 +14,11 @@
     "test:all": "npm test && npm run build:emulator && firebase emulators:exec --only auth,firestore,hosting --project demo-opponent-report \"node tests/run-e2e.mjs\""
   },
   "devDependencies": {
-    "@anthropic-ai/sdk": "^1.23.0",
     "@firebase/rules-unit-testing": "^5.0.2",
-    "@google/genai": "^3.12.0",
     "esbuild": "^0.28.2",
     "firebase-admin": "^14.6.0",
     "firebase-tools": "^15.33.0",
-    "google-auth-library": "^11.4.0",
-    "sharp": "^0.35.6",
-    "zod": "^4.6.7"
+    "google-auth-library": "^11.4.0"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "^1.1.1",
