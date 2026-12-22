@@ -20,6 +20,7 @@ input[type=text], input[type=date], input[type=number], input[type=password], se
 textarea { resize: vertical; line-height: 1.5; }
 input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .actions { display: flex; gap: 8px; }
+table .actions button { white-space: nowrap; }
 button { font: inherit; padding: 10px 14px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
 button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 700; flex: 1; }
 button:disabled { opacity: .55; cursor: progress; }

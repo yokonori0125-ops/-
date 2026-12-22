@@ -79,7 +79,7 @@ export function makeEvents(match, { structures = { 442: 30, 541: 12, 4141: 6 }, 
   const us = match.players.filter((p) => p.team_id === TEAM);
   const jitter = [-1.5, 0.5, 1, -0.5, 1.5, -1];
   us.forEach((p, i) => {
-    if (i === 0 || (missingPlayer && i === 5)) return; // GK と、欠けさせる選手
+    if (i === 0 || i >= LINEUP.length || (missingPlayer && i === 5)) return; // GK、途中出場の選手、欠けさせる選手
     const [, x, y] = LINEUP[i];
     jitter.forEach((j, k) => rows.push({ frame_start: frame++, player_id: p.id, team_id: TEAM, event_type: k % 2 ? 'passing_option' : 'player_possession', team_in_possession_phase_type: ['build_up', 'create', 'finish'][k % 3], team_out_of_possession_phase_type: '', x_start: (x + j).toFixed(2), y_start: (y - j).toFixed(2), defensive_structure: '', organised_defense: '' }));
   });
