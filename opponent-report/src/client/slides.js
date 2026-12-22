@@ -172,7 +172,7 @@ function cover(ctx) {
   s.rect(0, 0, 0.22, SLIDE_H, { fill: th.accent });
   s.text(1.0, 1.55, 10, 0.4, '対戦相手 基礎情報レポート', { size: 16, color: C.navySub, bold: true });
   s.text(1.0, 2.05, 9.2, 1.0, report.team.name, { size: 44, bold: true, color: C.white, fit: true, min: 24, maxLines: 1 });
-  s.text(1.0, 3.05, 9.2, 0.4, [report.team.name_en, report.team.league].filter(Boolean).join('｜'), { size: 15, color: C.navySub, fit: true, min: 9, maxLines: 1 });
+  s.text(1.0, 3.05, 9.2, 0.4, [report.team.name_en !== report.team.name && report.team.name_en, report.team.league].filter(Boolean).join('｜'), { size: 15, color: C.navySub, fit: true, min: 9, maxLines: 1 });
   s.rect(1.0, 3.72, 1.6, 0.06, { fill: th.accent === C.navy ? C.white : th.accent });
   const matchLine = [opts.matchLabel, opts.matchDate ? fmtDate(opts.matchDate) : ''].filter(Boolean).join('｜');
   if (matchLine) s.text(1.0, 3.98, 11, 0.5, matchLine, { size: 18, color: C.white, bold: true, fit: true, min: 11, maxLines: 1 });
@@ -422,18 +422,19 @@ function systemSummary(ctx) {
       s.text(rx, sy + 0.3, rw, 0.5, `ポジション別：${subs.patterns.slice(0, 4).map((p) => `${p.out}→${p.in} ${p.count}回`).join('、')}`, { size: 9.5, color: C.sub, fit: true, min: 7, maxLines: 2 });
     }
   }
-  s.text(MX, 6.76, CW, 0.3, windowNote(report), { size: 8.5, color: C.faint, fit: true, min: 6.5, maxLines: 2 });
+  s.text(MX, 6.76, CW, 0.3, windowNote(report, { substitutions: true }), { size: 8.5, color: C.faint, fit: true, min: 6.5, maxLines: 2 });
   return s;
 }
 
-function windowNote(report) {
+function windowNote(report, { substitutions = false } = {}) {
   const w = report.system.window;
   const sys = report.system;
   const est = sys.base.estimated || sys.inPossession.estimated || sys.outOfPossession.estimated
     ? `「推定」は手入力のない試合に SkillCorner のデータから算出した参考値（${sys.base.estimated ? '基本：先発選手の役割。精度は低い。' : ''}保持時：選手の役割とイベント位置、非保持時：守備ブロックの判定）。`
     : '';
+  const subs = substitutions && sys.substitutions.estimated ? '交代は SkillCorner の出場時間から作成（同時に複数人が代わった場合の組は、役割からの推定）。' : '';
   return w.used
-    ? `集計対象：直近${w.used}試合（${fmtDate(w.from, false)}〜${fmtDate(w.to, false)}、全公式戦）。選手は各ポジションで最も多く起用された選手。${est}`
+    ? `集計対象：直近${w.used}試合（${fmtDate(w.from, false)}〜${fmtDate(w.to, false)}、全公式戦）。選手は各ポジションで最も多く起用された選手。${est}${subs}`
     : '集計対象の試合がありません。';
 }
 

@@ -48,6 +48,12 @@ export function cleanNameEn(value) {
   return s;
 }
 
+/** 英字のチーム名から、チーム ID を作る（例 "Pohang Steelers FC" → "pohang-steelers-fc"） */
+export function teamIdFrom(nameEn) {
+  return String(nameEn).normalize('NFKD').replace(/[\u0300-\u036f'’.]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+}
+
 export const AUTO_MIN = 0.8;
 export const AUTO_MARGIN = 0.15;
 const MAX_CANDIDATES = 8;

@@ -27,10 +27,6 @@
         <label>対戦相手チーム
           <select id="team" required></select>
         </label>
-        <div id="official-box" class="official" hidden>
-          <p id="official-status" class="status" role="status" aria-live="polite"></p>
-          <button type="button" id="btn-official" class="link">公式サイトから再取得</button>
-        </div>
         <label>基準日（この日までの試合で集計）
           <input type="date" id="asOf" required>
         </label>
@@ -38,7 +34,7 @@
           <input type="number" id="window" min="1" max="60" value="10" required>
         </label>
         <label class="check"><input type="checkbox" id="useEstimates" checked> 形が未入力の試合は SkillCorner の推定を使う（保持時・非保持時）</label>
-        <div id="sc-box" class="official" hidden>
+        <div id="sc-box" class="fetch-box" hidden>
           <p id="sc-status" class="status" role="status" aria-live="polite"></p>
           <div id="sc-pick" class="sc-pick" hidden>
             <div id="sc-pick-list">

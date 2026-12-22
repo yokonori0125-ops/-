@@ -11,7 +11,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import JSZip from 'jszip';
 import { PDFDocument } from 'pdf-lib';
-import { makeMatch, startMockApi, USER as SC_USER, PASS as SC_PASS, TWIN } from './fixtures/skillcorner-api.mjs';
+import { makeMatch, startMockApi, TEAM, USER as SC_USER, PASS as SC_PASS, TWIN } from './fixtures/skillcorner-api.mjs';
 import { initializeApp as adminApp } from 'firebase-admin/app';
 import { getFirestore as adminFirestore, Timestamp } from 'firebase-admin/firestore';
 
@@ -80,6 +80,9 @@ async function signIn(page, url, email) {
   await page.context().close();
 }
 
+// 契約範囲のチーム一覧（本番では取得処理が作る）
+await adb.doc('skillcornerCatalog/teams').set({ teams: [{ id: TEAM, name: 'Test Club FC', recent: true }, { id: TWIN[0], name: 'Twin City United', recent: true }], updated_at: Timestamp.now() });
+
 // オーナー：管理画面で投入・写真・メンバー追加
 {
   const page = await newPage();
@@ -142,36 +145,36 @@ async function signIn(page, url, email) {
   await page.selectOption('#member-role', 'admin');
   await page.click('#btn-add-member');
   await page.waitForFunction(() => document.querySelector('#members').textContent.includes('admin2@example.com'));
-  // 公式サイトからの自動取得：チームを登録すると取得依頼ができる（ID は URL から提案される）
-  await page.fill('#official-url', 'https://www.testclub.example.jp/');
-  await page.dispatchEvent('#official-url', 'change');
-  assert.equal(await page.inputValue('#official-id'), 'testclub');
-  await page.fill('#official-name', 'テストクラブ');
-  await page.click('#btn-official-register');
-  await page.waitForFunction(() => /取得を依頼しました|できません|失敗/.test(document.querySelector('#official-status').textContent));
-  assert.match(await page.textContent('#official-status'), /テストクラブ を登録し、取得を依頼しました/);
-  await page.waitForFunction(() => document.querySelector('#official-list').textContent.includes('処理待ち'));
-  // SkillCorner：ID の入力欄はなく、チームごとに「今すぐ取得」で依頼できる（SkillCorner のチームは処理側がチーム名から照合する）
-  assert.equal(await page.$('#sc-id'), null, 'SkillCorner のチーム ID の入力欄はない');
-  // 英字名は、本来は公式サイトからの自動取得で入る（ここでは直接入れる）
-  await adb.doc('teams/testclub').set({ name_en: 'Test Club F.C.' }, { merge: true });
-  await page.waitForFunction(() => document.querySelector('#sc-list tr[data-team="testclub"]')?.textContent.includes('未照合'));
-  await page.click('#sc-list tr[data-team="testclub"] button:has-text("今すぐ取得")');
-  await page.waitForFunction(() => /依頼しました|できません|失敗/.test(document.querySelector('#sc-status').textContent));
-  assert.match(await page.textContent('#sc-status'), /取得を依頼しました/);
-  await page.waitForFunction(() => document.querySelector('#sc-list tr[data-team="testclub"]').textContent.includes('処理待ち'));
+  // SkillCorner：チーム名を選んで登録すると取得を依頼する（候補は契約範囲のチーム一覧）
+  assert.equal(await page.locator('#sc-catalog option').count(), 2);
+  await page.fill('#reg-name-en', '浦項');
+  await page.click('#btn-register');
+  await page.waitForFunction(() => document.querySelector('#sc-status').textContent.includes('英字の語を入れて'));
+  await page.fill('#reg-name-en', 'Test Club FC');
+  await page.fill('#reg-name-ja', 'テストクラブ');
+  await page.click('#btn-register');
+  await page.waitForFunction(() => /登録し、取得を依頼しました|できません|失敗/.test(document.querySelector('#sc-status').textContent));
+  assert.match(await page.textContent('#sc-status'), /^テストクラブ を登録し、取得を依頼しました/);
+  const reg = (await adb.doc('teams/test-club-fc').get()).data();
+  assert.deepEqual([reg.name_ja, reg.name_en, reg.skillcorner_team_id, reg.skillcorner_team_name], ['テストクラブ', 'Test Club FC', TEAM, 'Test Club FC']);
+  // 同じチームは二重に登録できない
+  await page.fill('#reg-name-en', 'Test Club FC');
+  await page.click('#btn-register');
+  await page.waitForFunction(() => document.querySelector('#sc-status').textContent.includes('として登録済みです'));
+  await page.locator('section', { has: page.locator('#btn-register') }).screenshot({ path: `${outDir}/admin-skillcorner.png` });
+  await page.waitForFunction(() => document.querySelector('#sc-list tr[data-team="test-club-fc"]').textContent.includes('処理待ち'));
   await page.context().close();
 }
 
 // SkillCorner の取得処理（GitHub Actions の代わりにここで 1 回実行。API は模擬）
 {
   const comp = { id: 5001, name: 'AFC - Champions League - 2025/2026', competition: { id: 77, area: 'AFC', name: 'Champions League' }, season: { id: 1, name: '2025/2026' } };
-  const api = await startMockApi({ matches: [1, 2, 3].map((i) => makeMatch({ id: 700 + i, date: `2026-11-0${i}`, opp: 900 + i, oppName: `Opp ${i}`, home: i % 2 === 1, gf: i, ga: 1, comp })) });
+  const api = await startMockApi({ matches: [1, 2, 3].map((i) => makeMatch({ id: 700 + i, date: `2026-11-0${i}`, opp: 900 + i, oppName: `Opp ${i}`, home: i % 2 === 1, gf: i, ga: 1, comp, subs: [{ out: 9, n: 18, role: 'CF', frame: 41000, time: '00:63:20' }] })) });
   try {
     const { stdout } = await promisify(execFile)(process.execPath, [resolve(root, 'scripts/ingest-skillcorner.mjs'), '--project', 'demo-opponent-report', '--process'], {
       cwd: root, encoding: 'utf8', env: { ...process.env, SKILLCORNER_API_BASE: api.base, SKILLCORNER_USERNAME: SC_USER, SKILLCORNER_PASSWORD: SC_PASS },
     });
-    assert.match(stdout, /done: SkillCorner のチームを「Test Club FC」（一致度 100%）に自動で決めました。3 試合を取り込みました/, stdout);
+    assert.match(stdout, /done: 3 試合を取り込みました（.*選手 12 人、交代 3 件）/, stdout);
   } finally {
     api.server.close();
   }
@@ -228,19 +231,21 @@ let count;
   console.log(`pdf: ${pdf.getPageCount()} pages`);
   assert.equal(pdf.getPageCount(), count);
 
-  // 公式サイトが登録されたチームを選ぶと、取得の状況が出る（閲覧者には再取得のボタンは出ない）
-  assert.equal(await page.isVisible('#official-box'), false);
-  await page.selectOption('#team', 'testclub');
-  await page.waitForFunction(() => document.querySelector('#official-status').textContent.includes('取得を待っています'));
-  assert.equal(await page.isVisible('#btn-official'), false);
+  // SkillCorner から登録したチームを選ぶ（閲覧者には再取得のボタンは出ない）
+  await page.selectOption('#team', 'test-club-fc');
   // SkillCorner の推定：試合と形が入り、③に推定として出る（基本フォーメーションも先発の役割からの参考値で入る）
-  await page.waitForFunction(() => document.querySelector('#sc-status').textContent.includes('SkillCorner の推定：Test Club FC（チーム名から自動で照合）'));
+  await page.waitForFunction(() => document.querySelector('#sc-status').textContent.includes('SkillCorner から取得済み：Test Club FC'));
   assert.equal(await page.isVisible('#btn-sc'), false);
   await page.waitForFunction(() => document.querySelector('#status').textContent.includes('形の推定（SkillCorner）基本 3・保持 3・非保持 3 試合'));
   await page.waitForTimeout(500);
   const preview = await page.textContent('#preview');
   assert.ok(preview.includes('最も多く使われた基本フォーメーション（うち推定 3試合）'), 'サマリーに推定の基本フォーメーション');
   assert.ok(preview.includes('先発選手の役割から推定した基本布陣（参考値'), '①の基本布陣に推定の脚注');
+  assert.ok(preview.includes('18 P. 900-18（CF）') && preview.includes('3回'), '交代の組み合わせ');
+  assert.ok(preview.includes('交代は SkillCorner の出場時間から作成'));
+  assert.ok(preview.includes('選手一覧') && preview.includes('左SB'), '付録の選手一覧も SkillCorner の選手で出る');
+  await page.screenshot({ path: `${outDir}/skillcorner-only.png` });
+  for (const i of await page.locator('.slide-frame').all().then((x) => x.keys())) await page.locator('.slide-frame').nth(i).screenshot({ path: `${outDir}/sc-${i + 1}.png` });
   assert.ok(preview.includes('うち推定 3'), '保持時・非保持時に推定の試合数');
   assert.ok(preview.includes('守備ブロックの内訳（3試合'), '非保持時の守備ブロックの内訳');
   await page.locator('.slide-frame').last().screenshot({ path: `${outDir}/preview-skillcorner-phases.png` });
@@ -258,27 +263,27 @@ let count;
 // 管理者：SkillCorner のチームを自動で決められなかったとき、レポート作成画面で候補から選ぶ（ID の入力は不要）
 {
   const candidates = [{ id: TWIN[0], name: 'Twin City United', score: 0.85 }, { id: TWIN[1], name: 'Twin City Athletic', score: 0.85 }];
-  await adb.doc('shapeRequests/testclub').set({ team_id: 'testclub', status: 'review', message: '候補が絞りきれません', candidates, requested_by: 'x', requested_at: Timestamp.now(), finished_at: Timestamp.now() });
-  await adb.doc('teams/testclub').set({ skillcorner_status: 'review', skillcorner_candidates: candidates }, { merge: true });
+  await adb.doc('shapeRequests/test-club-fc').set({ team_id: 'test-club-fc', status: 'review', message: '候補が絞りきれません', candidates, requested_by: 'x', requested_at: Timestamp.now(), finished_at: Timestamp.now() });
+  await adb.doc('teams/test-club-fc').set({ skillcorner_status: 'review', skillcorner_candidates: candidates }, { merge: true });
   const page = await newPage();
-  await signIn(page, `${BASE}?team=testclub`, 'admin2@example.com');
+  await signIn(page, `${BASE}?team=test-club-fc`, 'admin2@example.com');
   await page.waitForFunction(() => document.querySelector('#sc-status').textContent.includes('候補から選ぶか'));
   assert.equal(await page.isVisible('#sc-pick'), true);
   await page.selectOption('#sc-candidates', String(TWIN[1]));
   await page.click('#btn-sc-pick');
   await page.waitForFunction(() => document.querySelector('#sc-status').textContent.includes('取得を待っています'));
-  const team = (await adb.doc('teams/testclub').get()).data();
+  const team = (await adb.doc('teams/test-club-fc').get()).data();
   assert.deepEqual([team.skillcorner_team_id, team.skillcorner_team_name, team.skillcorner_matched_by], [TWIN[1], 'Twin City Athletic', 'admin']);
-  assert.equal((await adb.doc('shapeRequests/testclub').get()).get('status'), 'pending');
+  assert.equal((await adb.doc('shapeRequests/test-club-fc').get()).get('status'), 'pending');
   await page.context().close();
 }
 
 // 管理者：英字のチーム名がなく候補も出ないとき、レポート作成画面で英字名を入れて照合し直す
 {
-  await adb.doc('shapeRequests/testclub').set({ team_id: 'testclub', status: 'review', message: 'SkillCorner のチームを自動で決められませんでした：英字のチーム名が登録されていません', candidates: [], requested_by: 'x', requested_at: Timestamp.now(), finished_at: Timestamp.now() });
-  await adb.doc('teams/testclub').set({ skillcorner_status: 'review', skillcorner_candidates: [] }, { merge: true });
+  await adb.doc('shapeRequests/test-club-fc').set({ team_id: 'test-club-fc', status: 'review', message: 'SkillCorner のチームを自動で決められませんでした：英字のチーム名が登録されていません', candidates: [], requested_by: 'x', requested_at: Timestamp.now(), finished_at: Timestamp.now() });
+  await adb.doc('teams/test-club-fc').set({ skillcorner_status: 'review', skillcorner_candidates: [] }, { merge: true });
   const page = await newPage();
-  await signIn(page, `${BASE}?team=testclub`, 'admin2@example.com');
+  await signIn(page, `${BASE}?team=test-club-fc`, 'admin2@example.com');
   await page.waitForFunction(() => document.querySelector('#sc-status').textContent.includes('英字のチーム名が登録されていません'));
   assert.equal(await page.isVisible('#sc-name-en'), true, '英字名の入力欄');
   assert.equal(await page.isVisible('#sc-candidates'), false, '候補がなければ選択欄は出さない');
@@ -288,10 +293,10 @@ let count;
   await page.fill('#sc-name-en', '  Twin City  Athletic ');
   await page.click('#btn-sc-name');
   await page.waitForFunction(() => document.querySelector('#sc-status').textContent.includes('取得を待っています'));
-  const team = (await adb.doc('teams/testclub').get()).data();
+  const team = (await adb.doc('teams/test-club-fc').get()).data();
   assert.equal(team.name_en, 'Twin City Athletic');
   assert.deepEqual([team.skillcorner_team_id, team.skillcorner_matched_by, team.skillcorner_status], [undefined, undefined, undefined], '決まっていたチームを外して照合し直す');
-  assert.equal((await adb.doc('shapeRequests/testclub').get()).get('status'), 'pending');
+  assert.equal((await adb.doc('shapeRequests/test-club-fc').get()).get('status'), 'pending');
   await page.context().close();
 }
 

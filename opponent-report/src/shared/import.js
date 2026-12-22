@@ -22,7 +22,7 @@ export const NOTE_KEYS = ['system_summary', 'in_possession', 'out_of_possession'
 export const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/;
 
 const TABLES = {
-  teams: { cols: ['id', 'name_ja', 'name_en', 'short_name', 'country', 'league_name', 'primary_color', 'logo_key', 'official_url', 'skillcorner_team_id'], required: ['id', 'name_ja'] },
+  teams: { cols: ['id', 'name_ja', 'name_en', 'short_name', 'country', 'league_name', 'primary_color', 'logo_key', 'skillcorner_team_id'], required: ['id', 'name_ja'] },
   competitions: { cols: ['id', 'name_ja', 'short_name', 'category'], required: ['id', 'name_ja', 'category'] },
   people: { cols: ['id', 'name_ja', 'name_en', 'birth_date', 'nationality', 'photo_key', 'playing_position', 'playing_career', 'personality', 'coaching_career'], required: ['id', 'name_ja'] },
   memberships: { cols: ['team_id', 'person_id', 'role', 'title', 'squad_number', 'position', 'detail_position', 'start_date', 'end_date', 'sort_order'], required: ['team_id', 'person_id', 'role'] },
@@ -30,6 +30,8 @@ const TABLES = {
   manager_season_records: { cols: ['person_id', 'team_id', 'season', 'competition_name', 'final_rank', 'league_size', 'played', 'won', 'drawn', 'lost', 'goals_for', 'goals_against', 'points', 'note'], required: ['person_id', 'team_id', 'season', 'competition_name'] },
   team_notes: { cols: ['team_id', 'key', 'body'], required: ['team_id', 'key', 'body'] },
 };
+// 以前の書き出しに入っている、今は使わない項目。誤りにせず読み飛ばす
+const RETIRED = { teams: ['official_url'] };
 const ORDER = ['teams', 'competitions', 'people', 'memberships', 'matches', 'manager_season_records', 'team_notes'];
 const DATE_COLS = new Set(['birth_date', 'start_date', 'end_date', 'match_date']);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -63,16 +65,6 @@ function clean(row, def, where, errors) {
 
 const write = (path, data) => ({ path, data, fields: Object.keys(data) });
 
-export function isHttpUrl(v) {
-  if (typeof v !== 'string' || v.length > 500) return false;
-  try {
-    const u = new URL(v);
-    return u.protocol === 'https:' || u.protocol === 'http:';
-  } catch {
-    return false;
-  }
-}
-
 /**
  * @returns {{writes:{path:string,data:object,fields:string[]}[], errors:string[], warnings:string[], counts:Record<string,number>}}
  */
@@ -95,11 +87,15 @@ export function bundleToWrites(bundle) {
     rows.forEach((row, i) => {
       const where = `${table}[${i}]${row && row.id ? `(${row.id})` : ''}`;
       if (!row || typeof row !== 'object' || Array.isArray(row)) { errors.push(`${where}: オブジェクトではありません`); return; }
+      const retired = (RETIRED[table] || []).filter((k) => k in row);
+      if (retired.length) {
+        warnings.push(`${where}: ${retired.join(', ')} は使わなくなったため読み飛ばしました`);
+        row = Object.fromEntries(Object.entries(row).filter(([k]) => !retired.includes(k)));
+      }
       const d = clean(row, TABLES[table], where, errors);
       switch (table) {
         case 'teams':
           if (d.primary_color != null && !/^#[0-9A-Fa-f]{6}$/.test(d.primary_color)) errors.push(`${where}: primary_color は #RRGGBB`);
-          if (d.official_url != null && !isHttpUrl(d.official_url)) errors.push(`${where}: official_url は http:// または https:// で始まる URL にしてください`);
           if (d.skillcorner_team_id != null && !(d.skillcorner_team_id > 0)) errors.push(`${where}: skillcorner_team_id は正の整数（SkillCorner のチーム ID）にしてください`);
           writes.push(write(`teams/${d.id}`, d));
           break;

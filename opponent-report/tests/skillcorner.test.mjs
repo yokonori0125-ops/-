@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseCsv, rolePriorFromJson, inPossessionShape, outOfPossessionStructure, baseShape, classify, TEMPLATES } from '../src/skillcorner/estimate.mjs';
-import { competitionFor, matchView, linkMatch, playerMatcher, assignSlots, estimateMatch, matchWrite } from '../src/skillcorner/plan.mjs';
+import { competitionFor, matchView, linkMatch, matchPlayer, assignSlots, estimateMatch, matchWrite } from '../src/skillcorner/plan.mjs';
+import { appearances, personWrite, playerLinker, rosterWrites, substitutionPairs, teamChanges, teamColor } from '../src/skillcorner/squad.mjs';
+import { fieldStats, statsTable } from '../src/skillcorner/inspect.mjs';
 import { createClient } from '../src/skillcorner/api.mjs';
 import { buildReport } from '../src/shared/report.js';
 import { bundleToWrites } from '../src/shared/import.js';
@@ -79,7 +81,8 @@ test('大会の区分：ACLE・ACL2・カップ・リーグ', () => {
 
 test('試合の要点と、既存の試合との対応', () => {
   const v = matchView(m1, TEAM);
-  assert.deepEqual(v, { date: '2026-11-01', venue: 'H', opponent: 'Opp A', gf: 2, ga: 1, round: 'Matchday 3', season: '2025/2026' });
+  assert.deepEqual(v, { date: '2026-11-01', venue: 'H', opponent: 'Opp A', gf: 2, ga: 1, round: 'Matchday 3', season: '2025/2026', decided_in: null });
+  assert.equal(matchView({ ...m1, match_periods: [1, 2, 3, 4].map((period) => ({ period })) }, TEAM).decided_in, 'extra_time', '延長');
   const away = matchView(makeMatch({ id: 2, date: '2026-11-08', opp: 902, oppName: 'Opp B', home: false, gf: 0, ga: 3 }), TEAM);
   assert.deepEqual([away.venue, away.gf, away.ga], ['A', 0, 3]);
   const existing = [
@@ -104,12 +107,104 @@ test('選手の対応：背番号＋生年月日・英字名。背番号だけ�
     ['lee', { id: 'lee', name_en: 'Lee Kang-in' }],
     ['old', { id: 'old', name_en: 'Old Player' }],
   ]);
-  const map = playerMatcher(roster, people, '2026-11-01');
+  const map = (sp) => matchPlayer(roster, people, '2026-11-01', sp).id;
   assert.equal(map({ number: 7, first_name: 'Min-jae', last_name: 'Kim', birthday: '1996-11-15' }), 'kim');
   assert.equal(map({ number: 99, first_name: 'Kang-in', last_name: 'Lee' }), null, '名前の一部だけでは対応させない');
   assert.equal(map({ number: 9, first_name: 'Kang-in', last_name: 'Lee' }), 'lee', '背番号＋姓');
   assert.equal(map({ number: 9, first_name: 'X', last_name: 'Y' }), null, '背番号だけ');
   assert.equal(map({ number: 10, first_name: 'Old', last_name: 'Player' }), null, '退団済み');
+});
+
+test('選手の対応：いなければ新しい人物。手入力の選手と見分けられないときは作らない', () => {
+  const people = new Map([
+    ['kim', { id: 'kim', name_ja: 'キム', birth_date: '1996-11-15' }],
+    ['nodata', { id: 'nodata', name_ja: '名前だけ' }],
+    ['sc-5', { id: 'sc-5', name_ja: '直した名前', sc_player_id: 5 }],
+  ]);
+  const roster = [
+    { person_id: 'kim', role: 'player', squad_number: 7 },
+    { person_id: 'nodata', role: 'player', squad_number: 9 },
+    { person_id: 'sc-5', role: 'player', squad_number: 11, auto: { created: true } },
+  ];
+  const link = playerLinker({ roster, people });
+  assert.equal(link({ id: 1, number: 7, birthday: '1996-11-15' }, '2026-11-01').id, 'kim', '手入力の選手');
+  assert.equal(link({ id: 1, number: 20 }, '2026-11-08').id, 'kim', '一度対応した選手は、背番号が変わっても同じ人');
+  assert.equal(link({ id: 5, number: 30 }, '2026-11-01').id, 'sc-5', '前回作った人物');
+  assert.equal(link({ id: 8, number: 7, birthday: '2000-01-01' }, '2026-11-01').id, 'sc-8', '背番号が同じでも生年月日が違えば別の人');
+  const unsure = link({ id: 9, number: 9, birthday: '2000-01-01' }, '2026-11-01');
+  assert.equal(unsure.id, null);
+  assert.match(unsure.reason, /背番号 9（名前だけ）/);
+});
+
+test('人物の書き込み：表記名・英字名・生年月日。直した名前は上書きしない', () => {
+  const sp = { id: 8, first_name: 'Min-jae', last_name: 'Kim', short_name: 'K. Min-jae', birthday: '1996-11-15' };
+  const w = personWrite('sc-8', sp, null);
+  assert.deepEqual(w.data, { id: 'sc-8', name_ja: 'K. Min-jae', name_en: 'Min-jae Kim', birth_date: '1996-11-15', sc_player_id: 8 });
+  assert.equal(w.created, true);
+  const edited = { ...w.data, name_ja: 'キム・ミンジェ', auto: { fields: ['name_en', 'birth_date'] } };
+  assert.equal(personWrite('sc-8', sp, edited), null, '変わる項目がなければ書かない');
+  assert.deepEqual(personWrite('sc-8', { ...sp, birthday: '1996-11-16' }, edited).autoFields, ['birth_date']);
+});
+
+test('名簿：背番号は最新の試合、ポジションは最も長く出た役割。長く出ていない自動登録の選手は外し、また出れば戻す', () => {
+  const app = (person_id, number, role, minutes) => ({ person_id, number, role, minutes });
+  const matches = [
+    { match_date: '2026-11-01', sc_players: [app('a', 8, 'LDM', 90), app('b', 3, 'LCB', 90), app(null, 5, 'CF', 90)] },
+    { match_date: '2026-11-08', sc_players: [app('a', 6, 'CF', 20)] },
+    { match_date: '2026-02-01', sc_players: [app('old', 10, 'CF', 90), app('gone', 12, 'CF', 90)] },
+  ];
+  const roster = [
+    { person_id: 'old', role: 'player', squad_number: 10, position: 'FW', detail_position: 'CF', auto: { created: true, fields: ['squad_number', 'position', 'detail_position'] } },
+    { person_id: 'b', role: 'player', squad_number: 33, end_date: '2026-06-01', auto: { created: true, fields: ['end_date'] } },
+  ];
+  const w = Object.fromEntries(rosterWrites({ teamId: 't', matches, roster }).map((x) => [x.data.person_id, x]));
+  assert.deepEqual(w.a.data, { team_id: 't', person_id: 'a', role: 'player', squad_number: 6, position: 'MF', detail_position: 'ボランチ' });
+  assert.equal(w.a.path, 'teams/t/roster/a__player');
+  assert.equal(w.a.created, true);
+  assert.equal(w.old.data.end_date, '2026-02-01');
+  assert.equal(w.b.data.end_date, null, 'また出場した');
+  assert.equal(w.b.data.squad_number, undefined, '手で直した背番号は変えない');
+  assert.equal(w.gone, undefined, '長く出ていない選手を新しく登録しない');
+  assert.deepEqual(rosterWrites({ teamId: 't', matches: [{ match_date: '2026-11-01' }], roster }), [], '出場記録がなければ何もしない');
+});
+
+test('交代：時刻と役割で OUT と IN を組にする（ハーフタイム、同時の複数交代、退場）', () => {
+  const m = makeMatch({ id: 9, date: '2026-11-01', opp: 901, oppName: 'A', home: true, gf: 1, ga: 0, subs: [
+    // ハーフタイム：退いた選手は前半の終わり（46:30 相当）、入った選手は後半の始まり
+    { out: 4, n: 14, role: 'LDM', frame: 30000, time: '00:45:00', outFrame: 27000, outTime: '00:46:30' },
+    // 64 分台に 2 人同時：入った順ではなく、役割で組にする
+    { out: 8, n: 19, role: 'RB', frame: 41700, time: '00:64:30' },
+    { out: 6, n: 12, role: 'CF', frame: 41700, time: '00:64:30' },
+  ] });
+  const id = (i) => m.players[i].id;
+  const r = substitutionPairs(m, TEAM);
+  assert.deepEqual(r, { pairs: [
+    { minute: 46, out: id(4), in: 90014 },
+    { minute: 65, out: id(8), in: 90012 },
+    { minute: 65, out: id(6), in: 90019 },
+  ], unpaired: 0 });
+  // 退場した選手とは組にしない
+  m.players[8].red_card = 1;
+  assert.equal(substitutionPairs(m, TEAM).unpaired, 1);
+  assert.deepEqual(substitutionPairs(m1, TEAM), { pairs: [], unpaired: 0 });
+  const a = appearances(m, TEAM, (x) => (x === 90014 ? 'p14' : undefined));
+  assert.equal(a.length, 14);
+  assert.deepEqual(a.find((x) => x.sc_id === 90014), { sc_id: 90014, person_id: 'p14', number: 14, role: 'LDM', minutes: 30 });
+});
+
+test('チームの基本情報：英字名・リーグ・ホームのユニフォームの色', () => {
+  assert.equal(teamColor(m1, TEAM), '#C8102E');
+  assert.equal(teamColor(m1, 901), null, 'アウェーの色は使わない');
+  const white = makeMatch({ id: 3, date: '2026-11-01', opp: 901, oppName: 'A', home: true, gf: 0, ga: 0, kit: { jersey_color: '#ffffff', number_color: '#112233' }, comp: { name: 'KOR - K League 1 - 2026', competition: { id: 88, name: 'K League 1' } } });
+  assert.equal(teamColor(white, TEAM), '#112233', '白いユニフォームなら番号の色');
+  assert.deepEqual(teamChanges({ name_en: '手入力' }, { scTeamId: TEAM, scTeamName: 'Test Club FC', matches: [m1, white] }), { league_name: 'K League 1', primary_color: '#C8102E' });
+  assert.equal(teamChanges({}, { scTeamId: TEAM, matches: [m1] }).name_en, 'Test Club FC');
+});
+
+test('API の項目の調査：項目名と件数だけを出し、値は出さない', () => {
+  const s = fieldStats([{ a: 'secret', b: null, c: [{ d: 1 }, { d: '' }] }]);
+  assert.deepEqual([s.get('a').filled, s.get('b').filled, s.get('c[].d').filled, s.get('c[].d').total], [1, 0, 1, 2]);
+  assert.ok(!statsTable('t', [{ a: 'secret' }]).includes('secret'));
 });
 
 test('枠の割り当て：ラインの順（後ろ→前、左→右）にフォーメーションの枠へ', () => {
@@ -267,6 +362,18 @@ test('レポート・スライド：基本フォーメーションの推定は�
   assert.match(text('manager'), /基本フォーメーション（推定を含む）/);
   assert.match(text('system'), /最も多く使われた基本フォーメーション（うち推定 2試合）/);
   assert.match(text('system'), /基本：先発選手の役割。精度は低い。/);
+});
+
+test('レポート・スライド：SkillCorner の出場時間から作った交代は、その旨を書く', () => {
+  const input = reportInput({ withManual: false });
+  input.substitutions = [{ match_id: 'm1', seq: 1, minute: 60, player_out_id: 'sc-1', player_in_id: 'sc-2', source: 'auto' }];
+  input.people.push({ id: 'sc-2', name_ja: 'P. Two' });
+  const r = buildReport(input);
+  assert.equal(r.system.substitutions.estimated, 1);
+  const slides = buildSlides(r, { sections: { system: true }, notes: {} }, { measure: (t, size) => (t.length * size) / 72, images: { circle: () => null, cover: () => null } });
+  const text = (k) => slides.find((s) => s.kind === k).els.filter((e) => e.type === 'text').map((e) => e.text).join('\n');
+  assert.match(text('system'), /交代は SkillCorner の出場時間から作成/);
+  assert.ok(!text('phases').includes('出場時間から作成'));
 });
 
 test('API クライアント：Basic 認証を付け、ページをたどり、誤りは状態コード付きで返す', async () => {

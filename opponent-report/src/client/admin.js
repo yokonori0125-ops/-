@@ -2,16 +2,15 @@
 import { startSession } from './session.js';
 import {
   listTeams, listRoster, importBundle, exportTeam, uploadImage, photoDataUrl,
-  listMembers, addMember, removeMember, listIngest, requestIngest, registerOfficialTeam,
+  listMembers, addMember, removeMember, listSkillcornerCatalog, registerTeam,
   listShapeRequests, requestShapes, chooseSkillcornerTeam, saveNameEnAndRematch,
 } from './store.js';
-import { ID_RE } from '../shared/import.js';
 import { matchPhotos, MATCH_LABEL } from '../shared/photo-match.js';
 
 const $ = (id) => document.getElementById(id);
 const ROLE = { manager: '監督', coach: 'コーチ', staff: 'スタッフ', player: '選手' };
 const MEMBER_ROLE = { admin: '管理者', viewer: '閲覧' };
-const INGEST = { pending: '処理待ち', running: '取得中', done: '完了', review: '要確認', error: '失敗' };
+const FETCH = { pending: '処理待ち', running: '取得中', done: '完了', review: '要確認', error: '失敗' };
 const fmt = (ts) => (ts?.toDate ? ts.toDate().toLocaleString('ja-JP', { dateStyle: 'short', timeStyle: 'short' }) : '');
 let me;
 let roster = []; // 選んでいるチームの所属者（顔写真の一括登録の照合に使う）
@@ -53,58 +52,6 @@ async function loadMembers() {
   }
 }
 
-async function loadOfficial() {
-  const [teams, reqs] = await Promise.all([listTeams(), listIngest()]);
-  const body = $('official-list');
-  body.replaceChildren();
-  const official = teams.filter((t) => t.official_url);
-  for (const t of official) {
-    const r = reqs.get(t.id);
-    const tr = document.createElement('tr');
-    const link = Object.assign(document.createElement('a'), { href: t.official_url, textContent: new URL(t.official_url).hostname, target: '_blank', rel: 'noopener noreferrer' });
-    const badge = Object.assign(document.createElement('span'), { className: `badge ${r?.status || ''}`, textContent: INGEST[r?.status] || '未取得' });
-    const msg = document.createElement('div');
-    msg.textContent = r?.message || '';
-    if (r?.warnings?.length) {
-      const d = document.createElement('details');
-      d.append(Object.assign(document.createElement('summary'), { textContent: `注意 ${r.warnings.length} 件` }));
-      d.append(Object.assign(document.createElement('pre'), { className: 'log', textContent: r.warnings.join('\n') }));
-      msg.append(d);
-    }
-    const actions = document.createElement('div');
-    const busy = r && ['pending', 'running'].includes(r.status);
-    const btn = Object.assign(document.createElement('button'), { type: 'button', textContent: '今すぐ取得', disabled: busy });
-    btn.addEventListener('click', () => request(t.id, false));
-    actions.append(btn);
-    if (r?.status === 'review') {
-      const force = Object.assign(document.createElement('button'), { type: 'button', textContent: '確認して反映' });
-      force.addEventListener('click', () => {
-        if (confirm(`${t.name_ja}：「${r.message}」\nこのまま反映しますか？（公式サイトをもう一度読み、異常の検出を止めて反映します）`)) request(t.id, true);
-      });
-      actions.append(' ', force);
-    }
-    tr.append(cell(t.name_ja), cell(link), cell(badge), cell(fmt(t.official_fetched_at)), cell(msg), cell(actions));
-    body.appendChild(tr);
-  }
-  if (!official.length) {
-    const tr = document.createElement('tr');
-    const td = cell('まだ登録されていません');
-    td.colSpan = 6;
-    tr.append(td);
-    body.appendChild(tr);
-  }
-}
-
-async function request(teamId, force) {
-  try {
-    await requestIngest(teamId, { force });
-    status('official-status', '取得を依頼しました。反映まで 5〜20 分ほどかかります');
-  } catch (e) {
-    status('official-status', e.code === 'permission-denied' ? '依頼できません（処理待ち・取得中の間はできません）' : e.message, true);
-  }
-  await loadOfficial().catch(() => {});
-}
-
 function warningsCell(r) {
   const msg = document.createElement('div');
   msg.textContent = r?.message || '';
@@ -115,6 +62,13 @@ function warningsCell(r) {
     msg.append(d);
   }
   return msg;
+}
+
+// SkillCorner の契約範囲のチーム名を、登録の入力候補に出す
+let catalog = [];
+async function loadCatalog() {
+  catalog = await listSkillcornerCatalog();
+  $('sc-catalog').replaceChildren(...catalog.map((c) => Object.assign(document.createElement('option'), { value: c.name })));
 }
 
 // SkillCorner：全チームの照合と取得の状況。要確認・選び直しは候補から選ぶ（ID の入力は不要）
@@ -128,7 +82,7 @@ async function loadSkillcorner() {
     const r = reqs.get(t.id);
     const tr = document.createElement('tr');
     tr.dataset.team = t.id;
-    const badge = Object.assign(document.createElement('span'), { className: `badge ${r?.status || ''}`, textContent: INGEST[r?.status] || '未取得' });
+    const badge = Object.assign(document.createElement('span'), { className: `badge ${r?.status || ''}`, textContent: FETCH[r?.status] || '未取得' });
     const busy = r && ['pending', 'running'].includes(r.status);
     const how = { auto: '自動で照合', admin: '管理者が選択' }[t.skillcorner_matched_by] || (t.skillcorner_team_id ? 'ID を登録' : '');
     const who = t.skillcorner_team_id ? `${t.skillcorner_team_name || `ID ${t.skillcorner_team_id}`}${how ? `（${how}）` : ''}` : '未照合';
@@ -187,7 +141,7 @@ async function loadPeople() {
   const team = $('team').value;
   const body = $('people');
   body.replaceChildren();
-  if (!team) { roster = []; status('people-status', 'チームがありません。JSON を投入してください'); return; }
+  if (!team) { roster = []; status('people-status', 'チームがありません。チームを登録するか、JSON を投入してください'); return; }
   roster = await listRoster(team);
   for (const r of roster) {
     const p = r.person;
@@ -272,7 +226,7 @@ function updatePhotoSummary() {
   if (photoPlan.rows.length - targets.length) parts.push(`${photoPlan.rows.length - targets.length} 枚は登録しません（登録先を選ぶと登録できます）`);
   if (photoPlan.ignored?.length) parts.push(`画像以外の ${photoPlan.ignored.length} 件は対象外`);
   if (dup) parts.push('同じ人に 2 枚以上を選んでいます。1 人 1 枚にしてください');
-  if (!roster.length) parts.push('このチームには所属者がいません。先に JSON を投入してください');
+  if (!roster.length) parts.push('このチームには所属者がいません。先に SkillCorner から取得するか、JSON を投入してください');
   status('photo-bulk-status', parts.join('。'), !!dup);
   $('btn-photo-bulk').disabled = !targets.length || !!dup;
 }
@@ -371,29 +325,20 @@ async function init({ user }) {
     $('logo-file').value = '';
   });
 
-  $('official-url').addEventListener('change', () => {
-    if ($('official-id').value) return;
+  $('btn-register').addEventListener('click', async () => {
+    $('btn-register').disabled = true;
     try {
-      const host = new URL($('official-url').value).hostname.replace(/^www\./, '');
-      $('official-id').value = host.split('.')[0].toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 60);
-    } catch { /* URL 入力中 */ }
-  });
-  $('btn-official-register').addEventListener('click', async () => {
-    const id = $('official-id').value.trim();
-    const name = $('official-name').value.trim();
-    const url = $('official-url').value.trim();
-    if (!ID_RE.test(id)) { status('official-status', 'チーム ID は英数字・-・_ で入力してください', true); return; }
-    if (!name) { status('official-status', 'チーム名を入力してください', true); return; }
-    try {
-      await registerOfficialTeam({ id, name_ja: name, official_url: url });
-      status('official-status', `${name} を登録し、取得を依頼しました。反映まで 5〜20 分ほどかかります`);
-      for (const k of ['official-id', 'official-name', 'official-url']) $(k).value = '';
-      await Promise.all([loadOfficial(), loadTeams(), loadSkillcorner()]);
+      const r = await registerTeam({ nameEn: $('reg-name-en').value, nameJa: $('reg-name-ja').value, catalog });
+      status('sc-status', `${r.name_ja} を登録し、取得を依頼しました。反映まで 10〜25 分ほどかかります${r.matched ? '' : '（候補にない名前なので、SkillCorner のチームは取得のときに照合します）'}`);
+      $('reg-name-en').value = '';
+      $('reg-name-ja').value = '';
+      await Promise.all([loadTeams(), loadSkillcorner()]);
     } catch (e) {
-      status('official-status', e.code === 'permission-denied' ? '登録できません（処理待ち・取得中の間は依頼できません）' : e.message, true);
+      status('sc-status', e.code === 'permission-denied' ? '登録できません（権限がないか、処理待ち・取得中です）' : e.message, true);
+    } finally {
+      $('btn-register').disabled = false;
     }
   });
-
 
   // チームを変えたら、選んでいる写真をそのチームの所属者と照合し直す
   $('team').addEventListener('change', () => loadPeople().then(() => { if (photoPlan) planPhotos(photoPlan.files); }));
@@ -407,7 +352,7 @@ async function init({ user }) {
   }
   $('btn-photo-bulk').addEventListener('click', () => registerPhotos().catch((e) => status('photo-bulk-status', e.message, true)));
   await Promise.all([
-    loadOfficial().catch((e) => status('official-status', e.message, true)),
+    loadCatalog().catch(() => {}), // 候補が出なくても、名前を入れれば登録できる
     loadSkillcorner().catch((e) => status('sc-status', e.message, true)),
     loadMembers().catch((e) => status('member-status', e.message, true)),
     loadTeams().catch((e) => status('people-status', e.message, true)),

@@ -51,24 +51,24 @@ button.link { background: none; border: 0; padding: 0; color: #c9d4e3; text-deco
 .gate-box h2 { margin: 0; font-size: 18px; }
 .gate-box p { margin: 0; color: var(--sub); line-height: 1.6; }
 
-/* 公式サイトからの自動取得の状況 */
-.official { margin: -4px 0 10px; }
-.official .status { margin: 0 0 2px; }
-.official .status.busy::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #2f6feb; animation: pulse 1.2s ease-in-out infinite; vertical-align: 1px; }
+/* 自動取得の状況 */
+.fetch-box { margin: -4px 0 10px; }
+.fetch-box .status { margin: 0 0 2px; }
+.fetch-box .status.busy::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #2f6feb; animation: pulse 1.2s ease-in-out infinite; vertical-align: 1px; }
 @keyframes pulse { 50% { opacity: .25; } }
 .badge { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 12px; background: #eef1f5; }
 .badge.done { background: #e6f4ea; color: #1e6b33; }
 .badge.review { background: #fff4e5; color: #8a4b00; }
 .badge.error { background: #fdecea; color: #b42318; }
 .badge.pending, .badge.running { background: #e8f0fe; color: #1a4fb5; }
-.official button.link { color: #1a4fb5; }
+.fetch-box button.link { color: #1a4fb5; }
 .sc-pick { margin: 4px 0; }
 .sc-pick > div { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
 .sc-pick > div[hidden] { display: none; }
 .sc-pick select, .sc-pick input { flex: 1; min-width: 0; }
 .sc-name-row { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
 .sc-name-row input { flex: 1; min-width: 8em; }
-.official button.link + button.link { margin-left: 10px; }
+.fetch-box button.link + button.link { margin-left: 10px; }
 .bulk { margin: 12px 0 16px; padding: 12px; border: 1px dashed var(--line); border-radius: 6px; }
 .bulk h3 { margin: 0 0 4px; font-size: 14px; }
 .bulk code { font-size: 12px; background: var(--bg); padding: 0 3px; border-radius: 3px; }

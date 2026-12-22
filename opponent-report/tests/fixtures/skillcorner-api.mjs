@@ -31,12 +31,25 @@ export function playersOf(teamId, roles, { names } = {}) {
 }
 
 /**
- * @param {{id:number, date:string, opp:number, oppName:string, home:boolean, gf:number, ga:number, names?:any[], comp?:object}} o
+ * @param {{id:number, date:string, opp:number, oppName:string, home:boolean, gf:number, ga:number, names?:any[], comp?:object, subs?:object[], kit?:object}} o
+ *   subs：交代 { out: 先発の番号（0 始まり）, n: 入る選手の背番号, role, frame, time }。frame は 1 秒 10 コマ（後半は 30000 から）
  */
 export function makeMatch(o) {
   const us = { id: TEAM, name: 'Test Club FC', short_name: 'Test Club' };
   const them = { id: o.opp, name: `${o.oppName} FC`, short_name: o.oppName };
   const players = [...playersOf(TEAM, LINEUP.map((l) => l[0]), { names: o.names }), ...playersOf(o.opp, OPP_ROLES)];
+  for (const p of players) p.playing_time = { total: { start_frame: 0, end_frame: 57000, minutes_played: 95 } };
+  for (const sub of o.subs || []) {
+    const out = players[sub.out];
+    out.end_time = sub.outTime || sub.time;
+    out.playing_time.total = { start_frame: 0, end_frame: sub.outFrame ?? sub.frame, minutes_played: 60 };
+    players.push({
+      ...out, id: TEAM * 100 + sub.n, number: sub.n, first_name: `First${sub.n}`, last_name: `Player${TEAM}x${sub.n}`, short_name: `P. ${TEAM}-${sub.n}`, birthday: '2001-02-03',
+      start_time: sub.time, end_time: null, player_role: { acronym: sub.role, name: sub.role }, playing_time: { total: { start_frame: sub.frame, end_frame: 57000, minutes_played: 30 } },
+    });
+  }
+  const kit = o.kit || { jersey_color: '#c8102e', number_color: '#ffffff' };
+  const other = { jersey_color: '#0000ff', number_color: '#ffffff' };
   return {
     id: o.id,
     date_time: `${o.date}T10:30:00Z`,
@@ -45,6 +58,8 @@ export function makeMatch(o) {
     away_team: o.home ? them : us,
     home_team_score: o.home ? o.gf : o.ga,
     away_team_score: o.home ? o.ga : o.gf,
+    home_team_kit: o.home ? kit : other,
+    away_team_kit: o.home ? other : kit,
     home_team_coach: null,
     away_team_coach: null,
     competition_edition: o.comp || { id: 5001, name: 'AFC - Champions League - 2025/2026', competition: { id: 77, area: 'AFC', name: 'Champions League' }, season: { id: 1, name: '2025/2026' } },

@@ -3,7 +3,7 @@ import { buildSlides, imageUrls, SLIDE_W } from './slides.js';
 import { renderSlideHTML, FONT } from './render-html.js';
 import { canvasMeasurer } from './text.js';
 import { ImageStore } from './images.js';
-import { listTeams, loadReport as fetchReport, photoDataUrl, requestIngest, watchIngest, getTeam, requestShapes, watchShapes, chooseSkillcornerTeam, saveNameEnAndRematch } from './store.js';
+import { listTeams, loadReport as fetchReport, photoDataUrl, getTeam, requestShapes, watchShapes, chooseSkillcornerTeam, saveNameEnAndRematch } from './store.js';
 import { startSession } from './session.js';
 
 const $ = (id) => document.getElementById(id);
@@ -15,7 +15,6 @@ let report = null;
 let notesTeam = null;
 let reqSeq = 0;
 let myRole = null;
-const STALE_DAYS = 7;
 
 function localToday() {
   const d = new Date();
@@ -75,71 +74,11 @@ function fitPreview() {
   }
 }
 
-// ---- 公式サイトからの自動取得 ----
-// チームを選ぶと、公式サイトが登録されていて最後の取得から 7 日以上たっていれば取得を依頼する。
-// 取得処理（GitHub Actions、5 分ごと）が終わると、この画面が自動で読み込み直す。
-let unwatch = null;
-let watchedTeam = null;
-let lastFinished = null;
-
-const STATE = {
-  pending: '公式サイトからの取得を待っています（反映まで 5〜20 分ほど）',
-  running: '公式サイトから取得しています…',
-};
 const fmt = (ts) => (ts?.toDate ? ts.toDate().toLocaleString('ja-JP', { dateStyle: 'short', timeStyle: 'short' }) : '');
 
-function showOfficial(req, team) {
-  const el = $('official-status');
-  const status = req?.status;
-  el.classList.toggle('error', status === 'error');
-  el.classList.toggle('busy', status === 'pending' || status === 'running');
-  if (status === 'pending' || status === 'running') el.textContent = STATE[status];
-  else if (status === 'error') el.textContent = `公式サイトからの取得に失敗しました：${req.message || ''}`;
-  else if (status === 'review') el.textContent = `公式サイトの取得結果に確認が必要です（管理者がデータ管理画面で確認します）：${req.message || ''}`;
-  else if (team?.official_fetched_at) el.textContent = `公式サイトから取得済み（${fmt(team.official_fetched_at)}）`;
-  else el.textContent = '公式サイトからはまだ取得していません';
-  $('btn-official').hidden = myRole !== 'admin' || status === 'pending' || status === 'running';
-}
-
-async function watchOfficial(teamId) {
-  if (watchedTeam === teamId) return;
-  unwatch?.();
-  unwatch = null;
-  watchedTeam = teamId;
-  lastFinished = null;
-  const team = await getTeam(teamId).catch(() => null);
-  if (watchedTeam !== teamId) return;
-  $('official-box').hidden = !team?.official_url;
-  if (!team?.official_url) return;
-  let first = true;
-  let current = team;
-  unwatch = watchIngest(teamId, async (req) => {
-    const finished = req?.finished_at?.toMillis?.() ?? null;
-    if (first) {
-      first = false;
-      lastFinished = finished;
-      const fetched = team.official_fetched_at?.toMillis?.() ?? 0;
-      const busy = req && ['pending', 'running', 'review'].includes(req.status);
-      if (!busy && Date.now() - fetched > STALE_DAYS * 86_400_000) {
-        // 10 分以内に別の人が依頼していればルールで拒否される（そのまま現状を表示）
-        requestIngest(teamId).catch(() => {});
-      }
-    } else if (finished && finished !== lastFinished && req.status === 'done') {
-      lastFinished = finished;
-      current = (await getTeam(teamId).catch(() => null)) || current;
-      if (watchedTeam === teamId && $('team').value === teamId) {
-        setStatus('公式サイトから取得した内容で読み込み直しています…');
-        notesTeam = null;
-        await loadReport();
-      }
-    }
-    if (watchedTeam === teamId) showOfficial(req, current);
-  }, () => { $('official-box').hidden = true; });
-}
-
-// ---- SkillCorner からの形の推定 ----
+// ---- SkillCorner からの自動取得 ----
 // チームを選ぶだけで使える（SkillCorner のチーム ID の入力は不要）。前回の取得から 20 時間以上たっていれば（未取得なら）依頼し、
-// GitHub Actions がチーム名から SkillCorner のチームを照合して、試合を取得し形を推定する。終わるとこの画面が自動で読み込み直す。
+// GitHub Actions がチーム名から SkillCorner のチームを照合して、試合・選手・交代を取得し形を推定する。終わるとこの画面が自動で読み込み直す。
 // 照合の候補が絞れないときは「要確認」になり、管理者がここで候補から選ぶ。
 const SC_STALE_MS = 20 * 3_600_000;
 const SC_ERROR_RETRY_MS = 6 * 3_600_000;
@@ -150,7 +89,7 @@ let scReq = null;
 let scPicking = false;
 const SC_STATE = {
   pending: 'SkillCorner からの取得を待っています（反映まで 10〜25 分ほど）',
-  running: 'SkillCorner から取得して形を推定しています…',
+  running: 'SkillCorner から試合・選手・交代を取得しています…',
 };
 
 function showSkillcorner(req = scReq, team = scTeamDoc) {
@@ -170,7 +109,7 @@ function showSkillcorner(req = scReq, team = scTeamDoc) {
       ? `${req.message || 'SkillCorner のチームを自動で決められませんでした'}${hasCand ? '。候補から選ぶか、英字のチーム名を直してください' : ''}`
       : `SkillCorner のチームを自動で決められませんでした（管理者が${hasCand ? '候補から選ぶか、' : ''}英字のチーム名を入れると取得されます）`;
   } else if (status === 'error') el.textContent = `SkillCorner からの取得に失敗しました：${req.message || ''}`;
-  else if (team?.skillcorner_fetched_at) el.textContent = `SkillCorner の推定：${who ? `${who}、` : ''}${fmt(team.skillcorner_fetched_at)} に更新${req?.message ? `（${req.message}）` : ''}`;
+  else if (team?.skillcorner_fetched_at) el.textContent = `SkillCorner から取得済み：${who ? `${who}、` : ''}${fmt(team.skillcorner_fetched_at)} に更新${req?.message ? `（${req.message}）` : ''}`;
   else el.textContent = 'SkillCorner からはまだ取得していません';
 
   // 管理者：候補から選ぶ（要確認のとき、または「変更」を押したとき）
@@ -224,7 +163,7 @@ async function watchSkillcorner(teamId) {
       last = finished;
       scTeamDoc = (await getTeam(teamId).catch(() => null)) || scTeamDoc;
       if (req.status === 'done' && watchedScTeam === teamId && $('team').value === teamId) {
-        setStatus('SkillCorner の推定を反映して読み込み直しています…');
+        setStatus('SkillCorner から取得した内容で読み込み直しています…');
         await loadReport();
       }
     }
@@ -238,7 +177,6 @@ async function watchSkillcorner(teamId) {
 async function loadReport() {
   const team = $('team').value;
   if (!team) return;
-  watchOfficial(team);
   watchSkillcorner(team);
   const seq = ++reqSeq;
   setStatus('データを読み込んでいます…');
@@ -253,7 +191,7 @@ async function loadReport() {
     }
     const est = r.system.base.estimated || r.system.inPossession.estimated || r.system.outOfPossession.estimated
       ? `、形の推定（SkillCorner）基本 ${r.system.base.estimated}・保持 ${r.system.inPossession.estimated}・非保持 ${r.system.outOfPossession.estimated} 試合` : '';
-    setStatus(`${r.team.name}：直近の公式戦 ${r.recent.all.summary.played} 試合、監督 ${r.manager ? r.manager.name : '未登録'}${est}`);
+    setStatus(`${r.team.name}：直近の公式戦 ${r.recent.all.summary.played} 試合、監督 ${r.manager ? r.manager.name : '未登録（② は出力されません）'}${est}`);
     await renderPreview();
   } catch (e) {
     if (seq !== reqSeq) return;
@@ -307,13 +245,6 @@ async function exportAs(kind) {
 async function init({ role }) {
   myRole = role;
   $('nav-admin').hidden = role !== 'admin';
-  $('btn-official').addEventListener('click', async () => {
-    try {
-      await requestIngest($('team').value);
-    } catch (e) {
-      setStatus(e.code === 'permission-denied' ? '少し時間をおいてから再取得してください（同じチームは 10 分に 1 回まで）' : e.message, true);
-    }
-  });
   const scError = (e) => setStatus(e.code === 'permission-denied' ? '少し時間をおいてから再取得してください（同じチームは 10 分に 1 回まで）' : e.message, true);
   $('btn-sc').addEventListener('click', () => requestShapes($('team').value).catch(scError));
   $('btn-sc-change').addEventListener('click', () => {

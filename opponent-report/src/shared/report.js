@@ -130,10 +130,12 @@ export function substitutionSummary(windowMatches, subsByMatch, positionsByMatch
   let subCount = 0;
   const firstMinutes = [];
   let matchesWithData = 0;
+  let fromSkillcorner = 0; // SkillCorner の出場時間から交代の組を作った試合の数
   for (const m of windowMatches) {
     const subs = subsByMatch.get(m.id);
     if (!subs) continue;
     matchesWithData++;
+    if (subs.some((s) => s.source === 'auto')) fromSkillcorner++;
     subCount += subs.length;
     const mins = subs.map((s) => s.minute).filter((x) => x != null);
     if (mins.length) firstMinutes.push(Math.min(...mins));
@@ -154,6 +156,7 @@ export function substitutionSummary(windowMatches, subsByMatch, positionsByMatch
   const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
   return {
     matches: matchesWithData,
+    estimated: fromSkillcorner,
     avgSubs: matchesWithData ? subCount / matchesWithData : null,
     avgFirstMinute: avg(firstMinutes),
     pairs: [...pairs.values()]

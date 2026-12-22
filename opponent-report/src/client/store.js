@@ -10,7 +10,7 @@ import {
 } from 'firebase/firestore';
 import { buildReport } from '../shared/report.js';
 import { bundleToWrites, ID_RE } from '../shared/import.js';
-import { cleanNameEn } from '../skillcorner/resolve.mjs';
+import { cleanNameEn, teamIdFrom } from '../skillcorner/resolve.mjs';
 
 let auth;
 let db;
@@ -109,7 +109,7 @@ export async function loadReport(teamId, asOf, windowSize, { useEstimates = true
   const personIds = new Set(memberships.map((m) => m.person_id));
   for (const m of matchDocs) {
     const c = comps.get(m.competition_id);
-    const { shapes: sh, substitutions: subs, shapes_auto: auto, ...rest } = m;
+    const { shapes: sh, substitutions: manualSubs, shapes_auto: auto, substitutions_auto: autoSubs, sc_players: _players, ...rest } = m;
     matches.push({
       goals_for: null, goals_against: null, decided_in: 'regular', ...rest,
       competition_category: c?.category ?? null, competition_name: c?.name_ja ?? m.competition_id, competition_short: c?.short_name ?? null,
@@ -131,14 +131,17 @@ export async function loadReport(teamId, asOf, windowSize, { useEstimates = true
         if (pid) personIds.add(pid);
         else if (sp?.id != null) {
           pid = `sc-${sp.id}`;
+          personIds.add(pid);
           scPeople.set(pid, { id: pid, name_ja: sp.name || pid, sc_number: sp.number ?? null });
         }
         if (pid) positions.push({ match_id: m.id, phase, slot, person_id: pid });
       }
       if (phase === 'out_of_possession' && s.dist?.length) structures.push({ match_id: m.id, moments: s.moments, dist: s.dist });
     }
-    (subs || []).forEach((s, i) => {
-      substitutions.push({ match_id: m.id, seq: i + 1, minute: s.minute, player_out_id: s.out, player_in_id: s.in });
+    // 交代：手入力がなければ、SkillCorner の出場時間から作ったものを使う
+    const subs = manualSubs?.length ? manualSubs : autoSubs || [];
+    subs.forEach((s, i) => {
+      substitutions.push({ match_id: m.id, seq: i + 1, minute: s.minute, player_out_id: s.out, player_in_id: s.in, source: manualSubs?.length ? 'manual' : 'auto' });
       personIds.add(s.out);
       personIds.add(s.in);
     });
@@ -146,7 +149,8 @@ export async function loadReport(teamId, asOf, windowSize, { useEstimates = true
   const people = (await Promise.all([...personIds].filter((id) => ID_RE.test(id)).map((id) => getDoc(doc(db, 'people', id)))))
     .filter((s) => s.exists())
     .map((s) => s.data());
-  people.push(...scPeople.values());
+  const known = new Set(people.map((p) => p.id));
+  people.push(...[...scPeople.values()].filter((p) => !known.has(p.id)));
   const careers = people.flatMap((p) => (p.coaching_career || []).map((c, i) => ({ person_id: p.id, seq: i + 1, ...c })));
   const notes = Object.entries(team.notes || {}).map(([key, body]) => ({ key, body }));
   return buildReport({
@@ -174,7 +178,7 @@ export async function importBundle(bundle, onProgress = () => {}) {
   for (let i = 0; i < writes.length; i += CHUNK) {
     const batch = writeBatch(db);
     for (const w of writes.slice(i, i + CHUNK)) {
-      // 手で入れた項目は、公式サイトからの自動取得で上書きしないよう auto.fields から外す
+      // 手で入れた項目は、SkillCorner からの自動取得で上書きしないよう auto.fields から外す
       const data = { ...w.data, updated_at: serverTimestamp(), auto: { fields: arrayRemove(...w.fields) } };
       batch.set(doc(db, w.path), data, { mergeFields: [...w.fields, 'updated_at', 'auto.fields'] });
     }
@@ -188,7 +192,7 @@ export async function exportTeam(teamId) {
   const teamSnap = await getDoc(doc(db, 'teams', teamId));
   if (!teamSnap.exists()) throw new Error('チームが見つかりません');
   // 自動取得の管理情報は書き出さない（再投入できる形にする）
-  const strip = ({ updated_at, auto, official_fetched_at, official_status, shapes_auto, sc_match_id, skillcorner_fetched_at, skillcorner_status, skillcorner_team_name, skillcorner_matched_by, skillcorner_candidates, skillcorner_ingested_team_id, ...rest }) => Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== null && v !== undefined));
+  const strip = ({ updated_at, auto, official_url, official_fetched_at, official_status, shapes_auto, substitutions_auto, sc_match_id, sc_version, sc_players, sc_player_id, skillcorner_fetched_at, skillcorner_status, skillcorner_team_name, skillcorner_matched_by, skillcorner_candidates, skillcorner_ingested_team_id, ...rest }) => Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== null && v !== undefined));
   const { notes = {}, ...team } = strip(teamSnap.data());
   const [rosterSnap, matchSnap, recordSnap, compSnap] = await Promise.all([
     getDocs(collection(db, 'teams', teamId, 'roster')),
@@ -267,30 +271,15 @@ export async function uploadImage(kind, id, file) {
   return { key, dataUrl: `data:${mime};base64,${data}` };
 }
 
-// ---- 公式サイトからの自動取得 ----
+// ---- SkillCorner からの自動取得 ----
 
-/** 取得を依頼する（取得処理は GitHub Actions が 5 分ごとに確認して実行する） */
-export async function requestIngest(teamId, { force = false } = {}) {
-  if (!ID_RE.test(teamId)) throw new Error('チームが不正です');
-  await setDoc(doc(db, 'ingestRequests', teamId), {
-    team_id: teamId, status: 'pending', requested_by: myEmail, requested_at: serverTimestamp(), ...(force ? { force: true } : {}),
-  });
-}
-
-/** 取得の状況を見張る。cb(依頼の内容 | null) */
-export function watchIngest(teamId, cb, onError = () => {}) {
-  return onSnapshot(doc(db, 'ingestRequests', teamId), (s) => cb(s.exists() ? s.data() : null), onError);
-}
-
-// ---- SkillCorner からの形の推定 ----
-
-/** 推定を依頼する（取得処理は GitHub Actions が 10 分ごとに確認して実行する） */
+/** 取得を依頼する（取得処理は GitHub Actions が 10 分ごとに確認して実行する） */
 export async function requestShapes(teamId) {
   if (!ID_RE.test(teamId)) throw new Error('チームが不正です');
   await setDoc(doc(db, 'shapeRequests', teamId), { team_id: teamId, status: 'pending', requested_by: myEmail, requested_at: serverTimestamp() });
 }
 
-/** 推定の状況を見張る。cb(依頼の内容 | null) */
+/** 取得の状況を見張る。cb(依頼の内容 | null) */
 export function watchShapes(teamId, cb, onError = () => {}) {
   return onSnapshot(doc(db, 'shapeRequests', teamId), (s) => cb(s.exists() ? s.data() : null), onError);
 }
@@ -301,7 +290,7 @@ export async function listShapeRequests() {
 }
 
 /**
- * 管理者が、候補から SkillCorner のチームを選んで推定を依頼する（ID の入力は不要）。
+ * 管理者が、候補から SkillCorner のチームを選んで取得を依頼する（ID の入力は不要）。
  * candidate が null なら選択を外し、チーム名から自動で照合し直す。
  * @param {{id:number, name:string}|null} candidate
  */
@@ -327,7 +316,7 @@ export async function saveNameEnAndRematch(teamId, nameEn) {
   await setDoc(doc(db, 'teams', teamId), {
     name_en,
     skillcorner_team_id: deleteField(), skillcorner_team_name: deleteField(), skillcorner_matched_by: deleteField(),
-    skillcorner_status: deleteField(), updated_at: serverTimestamp(),
+    skillcorner_status: deleteField(), updated_at: serverTimestamp(), auto: { fields: arrayRemove('name_en') },
   }, { merge: true });
   await requestShapes(teamId);
   return name_en;
@@ -338,16 +327,31 @@ export async function getTeam(teamId) {
   return s.exists() ? s.data() : null;
 }
 
-export async function listIngest() {
-  const snap = await getDocs(collection(db, 'ingestRequests'));
-  return new Map(snap.docs.map((d) => [d.id, d.data()]));
+/** SkillCorner の契約範囲のチーム（登録するときの候補）。処理係がまだ一覧を作っていなければ空 */
+export async function listSkillcornerCatalog() {
+  const s = await getDoc(doc(db, 'skillcornerCatalog', 'teams'));
+  return (s.exists() ? s.data().teams || [] : []).sort((a, b) => Number(b.recent) - Number(a.recent) || a.name.localeCompare(b.name));
 }
 
-/** 公式サイトの URL を登録（または変更）して、取得を依頼する */
-export async function registerOfficialTeam({ id, name_ja, official_url }) {
-  const r = await importBundle({ teams: [{ id, name_ja, official_url }] });
+/**
+ * SkillCorner のチーム名でチームを登録し、取得を依頼する。候補（catalog）の名前と同じなら、その SkillCorner のチームに決める。
+ * 候補にない名前は、処理係がチーム名から照合する
+ * @returns {Promise<{id:string, name_ja:string, matched:boolean}>}
+ */
+export async function registerTeam({ nameEn, nameJa, catalog = [] }) {
+  const name_en = cleanNameEn(nameEn);
+  const cand = catalog.find((c) => c.name.toLowerCase() === name_en.toLowerCase()) || null;
+  const id = teamIdFrom(name_en);
+  if (!ID_RE.test(id)) throw new Error('英字のチーム名からチーム ID を作れません');
+  const teams = rows(await getDocs(collection(db, 'teams')));
+  const dup = teams.find((t) => t.id === id || (cand && t.skillcorner_team_id === cand.id));
+  if (dup) throw new Error(`このチームは「${dup.name_ja}」として登録済みです。下の一覧の「今すぐ取得」を押してください`);
+  const name_ja = String(nameJa || '').trim() || cand?.name || name_en;
+  const r = await importBundle({ teams: [{ id, name_ja, name_en: cand?.name || name_en, ...(cand ? { skillcorner_team_id: cand.id } : {}) }] });
   if (!r.ok) throw new Error(r.errors.join(' / '));
-  await requestIngest(id);
+  if (cand) await setDoc(doc(db, 'teams', id), { skillcorner_team_name: cand.name, skillcorner_matched_by: 'admin' }, { merge: true });
+  await requestShapes(id);
+  return { id, name_ja, matched: Boolean(cand) };
 }
 
 export async function listMembers() {
