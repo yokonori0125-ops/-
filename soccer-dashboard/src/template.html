@@ -1360,7 +1360,7 @@ function renderImport(msg) {
 // Excel 読み込み用のライブラリ（容量が大きい）は、取込や Excel 保存のときだけ読み込む。
 // 0.18.5 以前には、細工されたファイルで起こる脆弱性がある（CVE-2023-30533・CVE-2024-22363）。修正版は公式の配信元だけにある
 const XLSX_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
-const XLSX_SRI = '';
+const XLSX_SRI = 'sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT';
 let xlsxPromise = null;
 function loadXLSX() {
   if (window.XLSX) return Promise.resolve(window.XLSX);
