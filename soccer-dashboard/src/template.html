@@ -1357,14 +1357,16 @@ function renderImport(msg) {
   if (reset) reset.addEventListener('click', () => { setDataset(SAMPLE_AOA, { source: 'sample', files: ['同梱サンプル'] }); updateBrand(); renderImport({ type: 'ok', text: 'サンプルデータに戻しました。' }); });
 }
 
-// Excel 読み込み用のライブラリ（約 860KB）は、取込や Excel 保存のときだけ読み込む
-const XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+// Excel 読み込み用のライブラリ（容量が大きい）は、取込や Excel 保存のときだけ読み込む。
+// 0.18.5 以前には、細工されたファイルで起こる脆弱性がある（CVE-2023-30533・CVE-2024-22363）。修正版は公式の配信元だけにある
+const XLSX_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+const XLSX_SRI = 'sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT';
 let xlsxPromise = null;
 function loadXLSX() {
   if (window.XLSX) return Promise.resolve(window.XLSX);
   return xlsxPromise || (xlsxPromise = new Promise((ok, ng) => {
     const sc = document.createElement('script');
-    sc.src = XLSX_URL; sc.async = true;
+    sc.src = XLSX_URL; sc.integrity = XLSX_SRI; sc.crossOrigin = 'anonymous'; sc.async = true;
     sc.onload = () => ok(window.XLSX);
     sc.onerror = () => { xlsxPromise = null; ng(new Error('Excel を読み込む部品を取得できませんでした。通信状態を確認して、もう一度お試しください。')); };
     document.head.appendChild(sc);
