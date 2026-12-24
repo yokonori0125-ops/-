@@ -55,12 +55,21 @@ after(async () => {
 
 const outDir = mkdtempSync(join(tmpdir(), 'sc-'));
 const run = promisify(execFile); // 模擬 API はこのプロセスで動くので、同期実行にしない
+// 実行の記録は公開される。--check と --process は、チーム・相手・日付・スコア・形・選手を記録に出さない
+const PRIVATE = [/sc-(club|noid|auto|twin|new)/, /クラブ|ツインシティ|相手B/, /Test Club|Twin|Brand New|Opp [A-Z]/, /Player\d|P\. \d|Kim|キム/, /\d{4}-\d{2}-\d{2}/, /\b\d-\d\b/, new RegExp(`\\b(${TEAM}|50[1-3])\\b`)];
+const logs = [];
 async function worker(args, env = {}) {
   const out = join(outDir, `out-${Date.now()}`);
-  const { stdout } = await run(process.execPath, [resolve(root, 'scripts/ingest-skillcorner.mjs'), ...args], {
+  const { stdout, stderr } = await run(process.execPath, [resolve(root, 'scripts/ingest-skillcorner.mjs'), ...args], {
     cwd: root, encoding: 'utf8',
     env: { ...process.env, GITHUB_OUTPUT: out, SKILLCORNER_API_BASE: api.base, SKILLCORNER_USERNAME: USER, SKILLCORNER_PASSWORD: PASS, ...env },
   });
+  if (!args.includes('--search')) {
+    logs.push(stdout + stderr);
+    // スタックの行（ファイルの場所）は除いて確かめる
+    const text = (stdout + stderr).split('\n').filter((l) => !/^\s+at /.test(l)).join('\n');
+    for (const re of PRIVATE) assert.doesNotMatch(text, re, '公開される記録に内容が出ている');
+  }
   let output = '';
   try { output = readFileSync(out, 'utf8'); } catch { /* --check 以外は書かない */ }
   return { stdout, output };
@@ -220,6 +229,16 @@ test('毎晩の更新：チームが決まったチームと、まだ依頼し�
   const req = (await db.doc('shapeRequests/sc-club').get()).data();
   assert.equal(req.status, 'error');
   assert.match(req.message, /401/);
+});
+
+test('公開される記録には、件数と状態だけが残る', () => {
+  const all = logs.join('\n');
+  assert.match(all, /== 依頼 1\/\d/);
+  assert.match(all, /done: 3 試合を取り込みました（.*）。確認事項 \d+ 件/);
+  assert.match(all, /review: SkillCorner のチームを自動で決められませんでした（候補 \d+ 件）/);
+  assert.match(all, /error: SkillCorner API 401/);
+  assert.match(all, /中断した依頼を失敗にしました: 1 件/);
+  assert.match(all, /定期更新の依頼を作りました: \d+ 件/);
 });
 
 test('チーム ID の検索', async () => {
